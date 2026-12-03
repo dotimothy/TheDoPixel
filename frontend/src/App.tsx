@@ -862,6 +862,7 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
   const adbPortInitialized = useRef(false);
   const deviceDialog = useRef<HTMLDialogElement>(null);
   const queueDialog = useRef<HTMLDialogElement>(null);
+  const networkDetails = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (!dashboard || adbPortInitialized.current) return;
     const configuredPort = dashboard.device.serial?.match(/:(\d+)$/)?.[1];
@@ -1018,6 +1019,12 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
       report(error instanceof Error ? error.message : "Could not copy the Pixel IP", "bad");
     }
   }
+  function openDeviceDetails(showNetwork = false) {
+    const network = networkDetails.current;
+    if (network) network.open = showNetwork;
+    deviceDialog.current?.showModal();
+    if (showNetwork) network?.querySelector("summary")?.focus();
+  }
   return (
     <div className="home-fit">
       <header className="home-fit-header">
@@ -1037,7 +1044,7 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
           <span>Free <b>{targetStorage ? bytes(targetStorage.freeBytes) : "—"}</b></span>
         </div>
       </section>
-      {device.error && <button type="button" className="home-fit-warning" title={device.error} onClick={() => deviceDialog.current?.showModal()}>
+      {device.error && <button type="button" className="home-fit-warning" title={device.error} onClick={() => openDeviceDetails()}>
         <Icons.warning /> Device Needs Attention
       </button>}
       <div className="metric-grid home-metrics">
@@ -1053,9 +1060,11 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
         </section>
         <QueueControl queue={queue} activeBatch={activeBatch} refresh={refresh} report={report} />
       </div>
-      <div className="home-fit-actions">
-        <button type="button" className="secondary small" onClick={() => deviceDialog.current?.showModal()}>Device Details</button>
-        <button type="button" className="secondary small" onClick={() => queueDialog.current?.showModal()}>Up Next ({batches.length})</button>
+      <div className="home-fit-actions" role="group" aria-label="Home actions">
+        <button type="button" className="secondary small" aria-haspopup="dialog" onClick={() => openDeviceDetails()}>Device Details</button>
+        <button type="button" className="secondary small" aria-haspopup="dialog" onClick={() => openDeviceDetails(true)}>Pixel Network</button>
+        <a className="secondary small" href="https://photos.google.com/" target="_blank" rel="noreferrer" aria-label="Open Google Photos">Google Photos</a>
+        <button type="button" className="secondary small" aria-haspopup="dialog" onClick={() => queueDialog.current?.showModal()}>Up Next ({batches.length})</button>
       </div>
 
       <dialog ref={deviceDialog} className="home-fit-dialog" aria-labelledby="home-device-details-title">
@@ -1083,7 +1092,7 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
             good={device.storage_ready === true}
           />
         </div>
-        <details className="panel home-fold home-network">
+        <details ref={networkDetails} className="panel home-fold home-network">
           <summary>
             <span>Pixel Network</span>
             <small>{device.network_type ? label(device.network_type) : device.connection_mode === "ftp" ? "FTP Connection" : copyableIp || "Network Unavailable"}</small>

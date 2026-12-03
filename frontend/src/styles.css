@@ -1134,7 +1134,8 @@ main { min-width: 0; }
 .home-fit-work .batch-list { padding: 2px 6px 4px; }
 .home-fit-work .overview-active-batch .batch-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); min-height: 0; gap: 6px; padding: 5px 6px; }
 .home-fit-work .progress-cell { gap: 3px; }
-.home-fit-actions { flex-wrap: wrap; }
+.home-fit-actions { flex-wrap: wrap; gap: 6px; }
+.home-fit-actions > a { text-decoration: none; }
 .home-fit-dialog { width: min(680px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; overscroll-behavior: contain; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: inherit; }
 .home-fit-dialog::backdrop { background: #030710aa; backdrop-filter: blur(4px); }
 .home-fit-dialog > header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
@@ -1152,7 +1153,9 @@ main { min-width: 0; }
   .home-fit .home-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-fit .home-metrics .metric-card small { display: none; }
   .home-fit-readings { gap: 3px 6px; max-width: 58%; }
-  .home-fit-header > button, .home-fit-actions > button { min-height: 38px; }
+  .home-fit-header > button, .home-fit-actions > :is(a, button) { min-height: 38px; }
+  .home-fit-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .home-fit-actions > :is(a, button) { padding: 3px 4px; font-size: 10px; letter-spacing: 0; }
 }
 @media (max-width: 520px) and (max-height: 640px) {
   .content:has(> .home-fit) { padding-block: 6px; }
