@@ -1496,24 +1496,26 @@ function Batches({ queue, refreshQueue, report, requestedBatchId, batchRequestHa
   return (
     <>
       <div className="page-heading"><div><div className="page-kicker">Relay Work</div><h1>Batches <span>& queue</span></h1><p>Every file keeps a complete, restart-safe state history.</p></div><div className="page-heading-actions"><button type="button" className="primary amber" disabled={bulkBusy || !readyToVerify.length} onClick={() => void verifyAllReady()}>{bulkBusy ? "Updating…" : `Verify completed (${readyToVerify.length})`}</button><button type="button" className="danger" disabled={bulkBusy || !allBatchesVerified || !verifiedToPurge.length} title={!allBatchesVerified ? "Every non-cancelled batch must be verified first" : undefined} onClick={() => void purgeAllVerified()}>{bulkBusy ? "Updating…" : `Purge all verified (${verifiedToPurge.length})`}</button><button type="button" className="secondary" disabled={bulkBusy} onClick={() => void load()}><Icons.refresh /> Refresh</button></div></div>
-      <QueueControl queue={queue} activeBatch={activeBatch} refresh={refreshQueue} report={report} />
-      <section className={`panel failed-items-panel ${failures.total ? "has-failures" : ""}`}>
-        <div className="panel-head">
-          <div><span className="panel-kicker">Retry Center</span><h2>{failures.total ? `${failures.total.toLocaleString()} failed ${failures.total === 1 ? "item" : "items"}` : "No failed items"}</h2></div>
-          <div className="failed-items-heading-action">
-            <small>{failures.total ? `Across ${failures.batch_count.toLocaleString()} ${failures.batch_count === 1 ? "batch" : "batches"}` : "Anything that needs another try will appear here."}</small>
-            {failures.total > 0 && <button type="button" className="primary" disabled={retryAllBusy} onClick={() => void retryAllFailedItems()}><Icons.refresh /> {retryAllBusy ? "Queuing…" : "Retry all failed items"}</button>}
+      <div className="batches-work">
+        <QueueControl queue={queue} activeBatch={activeBatch} refresh={refreshQueue} report={report} />
+        <section className={`panel failed-items-panel ${failures.total ? "has-failures" : ""}`}>
+          <div className="panel-head">
+            <div><span className="panel-kicker">Retry Center</span><h2>{failures.total ? `${failures.total.toLocaleString()} failed ${failures.total === 1 ? "item" : "items"}` : "No failed items"}</h2></div>
+            <div className="failed-items-heading-action">
+              <small>{failures.total ? `Across ${failures.batch_count.toLocaleString()} ${failures.batch_count === 1 ? "batch" : "batches"}` : "Anything that needs another try will appear here."}</small>
+              {failures.total > 0 && <button type="button" className="primary" disabled={retryAllBusy} onClick={() => void retryAllFailedItems()}><Icons.refresh /> {retryAllBusy ? "Queuing…" : "Retry all failed items"}</button>}
+            </div>
           </div>
-        </div>
-        {failures.total > 0 && <div className="item-list failed-item-list">
-          {failures.items.map((item) => <div className="item-row failed-item-row" key={item.id}>
-            <span className={`state-dot ${item.state}`} />
-            <div><strong title={item.path}>{shortPath(item.path)}</strong><small>{item.batch_name} · {bytes(item.size)} · Attempt {item.attempts.toLocaleString()}</small>{item.error_detail && <span className="item-error"><em>{item.error_detail}</em><CopyButton text={item.error_detail} /></span>}</div>
-            <div className="failed-item-actions"><span className={`state ${item.state}`}>{label(item.state)}</span><button type="button" className="secondary small" onClick={() => void api.batch(item.batch_id).then(setSelected).catch((error) => report(error instanceof Error ? error.message : "Batch could not be opened", "bad"))}>Open batch</button></div>
-          </div>)}
-        </div>}
-        {failures.items.length < failures.total && <div className="failed-items-footer">Showing the {failures.items.length.toLocaleString()} most recent failures. Retry all includes all {failures.total.toLocaleString()}.</div>}
-      </section>
+          {failures.total > 0 && <div className="item-list failed-item-list">
+            {failures.items.map((item) => <div className="item-row failed-item-row" key={item.id}>
+              <span className={`state-dot ${item.state}`} />
+              <div><strong title={item.path}>{shortPath(item.path)}</strong><small>{item.batch_name} · {bytes(item.size)} · Attempt {item.attempts.toLocaleString()}</small>{item.error_detail && <span className="item-error"><em>{item.error_detail}</em><CopyButton text={item.error_detail} /></span>}</div>
+              <div className="failed-item-actions"><span className={`state ${item.state}`}>{label(item.state)}</span><button type="button" className="secondary small" onClick={() => void api.batch(item.batch_id).then(setSelected).catch((error) => report(error instanceof Error ? error.message : "Batch could not be opened", "bad"))}>Open batch</button></div>
+            </div>)}
+          </div>}
+          {failures.items.length < failures.total && <div className="failed-items-footer">Showing the {failures.items.length.toLocaleString()} most recent failures. Retry all includes all {failures.total.toLocaleString()}.</div>}
+        </section>
+      </div>
       <section className="panel unique-upload-panel">
         <div className="panel-head"><div><span className="panel-kicker">All-Time Unique Totals</span><h2>Unique relay uploads</h2></div><small>Confirmed and awaiting-verification files, deduplicated together by SHA-256.</small></div>
         {backupSummary ? <div className="backed-up-summary">
@@ -2273,16 +2275,22 @@ function Audit() {
   }, [load]);
   return <>
     <div className="page-heading"><div><div className="page-kicker">Append-Only History</div><h1>Audit <span>log</span></h1><p>Operator actions and detailed structured diagnostics.</p></div><button className="secondary" disabled={loading} onClick={() => void load()}><Icons.refresh /> {loading ? "Refreshing…" : "Refresh logs"}</button></div>
-    <section className="panel audit-list">
-      <div className="panel-head"><div><span className="panel-kicker">Operator Actions</span><h2>Safety audit</h2></div></div>
-      {entries.map((entry) => <div className="audit-row" key={entry.id}><span className="audit-id">#{entry.id}</span><span className="audit-symbol">·</span><div><strong>{label(entry.action.replaceAll(".", "_"))}</strong><small>{entry.username || "System"} · {entry.target_type}{entry.target_id ? ` / ${entry.target_id.slice(0, 12)}` : ""}</small></div><time>{dateTime(entry.created_at)}</time></div>)}
-      {!entries.length && <Empty icon="≡" title="No audit events yet" text="Safety-sensitive activity will appear here." />}
-    </section>
-    <section className="panel audit-list system-log">
-      <div className="panel-head"><div><span className="panel-kicker">Service Output</span><h2>Operational log</h2></div></div>
-      {logs.map((entry, index) => <div className="audit-row log-row" key={`${entry.timestamp}-${index}`}><span className={`log-level ${entry.level.toLowerCase()}`}>{entry.level}</span><span className="audit-symbol">·</span><div><strong>{entry.message}</strong><small>{entry.logger}</small>{entry.context && <pre className="log-context">{JSON.stringify(entry.context, null, 2)}</pre>}{entry.exception && <pre>{entry.exception}</pre>}</div><time>{dateTime(entry.timestamp)}</time></div>)}
-      {!logs.length && <Empty icon="~" title="No service messages" text="Runtime diagnostics will appear here." />}
-    </section>
+    <div className="audit-grid">
+      <section className="panel audit-list">
+        <div className="panel-head"><div><span className="panel-kicker">Operator Actions</span><h2>Safety audit</h2></div></div>
+        <div className="audit-scroll" role="region" aria-label="Audit events" tabIndex={0}>
+          {entries.map((entry) => <div className="audit-row" key={entry.id}><span className="audit-id">#{entry.id}</span><span className="audit-symbol">·</span><div><strong>{label(entry.action.replaceAll(".", "_"))}</strong><small>{entry.username || "System"} · {entry.target_type}{entry.target_id ? ` / ${entry.target_id.slice(0, 12)}` : ""}</small></div><time>{dateTime(entry.created_at)}</time></div>)}
+          {!entries.length && <Empty icon="≡" title="No audit events yet" text="Safety-sensitive activity will appear here." />}
+        </div>
+      </section>
+      <section className="panel audit-list system-log">
+        <div className="panel-head"><div><span className="panel-kicker">Service Output</span><h2>Operational log</h2></div></div>
+        <div className="audit-scroll" role="region" aria-label="Service messages" tabIndex={0}>
+          {logs.map((entry, index) => <div className="audit-row log-row" key={`${entry.timestamp}-${index}`}><span className={`log-level ${entry.level.toLowerCase()}`}>{entry.level}</span><span className="audit-symbol">·</span><div><strong>{entry.message}</strong><small>{entry.logger}</small>{entry.context && <pre className="log-context">{JSON.stringify(entry.context, null, 2)}</pre>}{entry.exception && <pre>{entry.exception}</pre>}</div><time>{dateTime(entry.timestamp)}</time></div>)}
+          {!logs.length && <Empty icon="~" title="No service messages" text="Runtime diagnostics will appear here." />}
+        </div>
+      </section>
+    </div>
   </>;
 }
 
@@ -2546,8 +2554,14 @@ function Settings({ report, advanced, appBuild }: { report: (message: string, ty
           select={(uuid) => update("expected_primary_uuid", uuid)}
           report={report}
         />
-        {advanced && <PixelStorageManager report={report} />}
-        {advanced && <AdbShellConsole report={report} />}
+        {advanced && <details className="panel settings-disclosure wide-card">
+          <summary>Pixel Storage Manager</summary>
+          <PixelStorageManager report={report} />
+        </details>}
+        {advanced && <details className="panel settings-disclosure wide-card">
+          <summary>ADB Shell Console</summary>
+          <AdbShellConsole report={report} />
+        </details>}
       </div>
     </form>
     {serverBrowserOpen && <ServerDirectoryBrowser
