@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { api, ApiError } from "./api";
 import { batchProgress, bytes, dateTime, duration, googlePhotosBatchDateSearch, label, mediaScanProgress, parentFolderName, pathBaseName, relativeTime, shortPath, sourceRelativeFolder, storageUtilization } from "./format";
 import { Icons } from "./Icons";
+import softwareLicense from "../../LICENSE?raw";
 import type {
   AuditEntry,
   AdbSpeedTestResult,
@@ -204,11 +205,14 @@ function matchesBatchFilter(batch: Batch, filter: BatchFilter): boolean {
 }
 
 const aboutUrl = "/?page=about";
+const licenseUrl = "/?page=license";
 const pixelStorageHelpUrl = "https://support.google.com/pixelphone/answer/6220791?co=GENIE.Platform%3DAndroid&hl=en";
 
 export default function App() {
   const page = new URLSearchParams(window.location.search).get("page");
-  return page === "about" ? <About /> : <DashboardApp />;
+  if (page === "about") return <About />;
+  if (page === "license") return <License />;
+  return <DashboardApp />;
 }
 
 function DashboardApp() {
@@ -652,13 +656,13 @@ function DashboardApp() {
             </button>
           ))}
         </div>
-        <section className="content">
+        <section key={tab} className="content">
           {tab === "overview" && <Overview dashboard={dashboard} refresh={refreshDashboard} report={report} openBatch={openBatch} />}
           {tab === "batches" && <Batches queue={dashboard?.queue} refreshQueue={refreshDashboard} report={report} requestedBatchId={requestedBatchId} batchRequestHandled={() => setRequestedBatchId(null)} />}
           {tab === "sources" && <Sources report={report} />}
           {tab === "audit" && <Audit />}
           {tab === "settings" && <Settings report={report} advanced={uiMode === "advanced"} appBuild={appBuild} />}
-          <footer className="dashboard-footer"><a className="about-link" href={aboutUrl}>About TheDoPixel</a></footer>
+          <footer className="dashboard-footer"><ProductLinks /></footer>
         </section>
       </main>
       {notice && <div className={`toast ${notice.type}`} role={notice.type === "bad" ? "alert" : "status"}>
@@ -710,6 +714,37 @@ function ServerStoppedScreen({ restarting }: { restarting: boolean }) {
   return <div className="boot stopped-screen"><div className="brand-mark hero"><span /><span /><span /><span /></div><h1>{restarting ? "Installing update…" : "TheDoPixel stopped"}</h1><p>{restarting ? "The server is restarting automatically. This page will reconnect when it is ready." : "This tab can be closed. Restart the server and reload to reconnect."}</p></div>;
 }
 
+function ProductLinks({ current }: { current?: "about" | "license" }) {
+  return (
+    <nav className="product-links" aria-label="Product information">
+      <a className="about-link" href={aboutUrl} aria-current={current === "about" ? "page" : undefined}>About TheDoPixel</a>
+      <a className="about-link" href={licenseUrl} aria-current={current === "license" ? "page" : undefined}>License</a>
+      <span>A Product of <a className="about-link" href="https://thedoshoots.me/">TheDoShoots</a></span>
+    </nav>
+  );
+}
+
+function License() {
+  const [licenseName, ...paragraphs] = softwareLicense.trim().split(/\r?\n\s*\r?\n/);
+  return (
+    <main className="login-page about-page">
+      <header className="login-intro">
+        <div className="brand-mark hero" aria-hidden="true"><span /><span /><span /><span /></div>
+        <h1>License <em>Agreement</em></h1>
+        <p>TheDoPixel Source Code</p>
+      </header>
+      <article className="panel about-card">
+        <section aria-labelledby="software-license-title">
+          <h2 id="software-license-title">{licenseName}</h2>
+          {paragraphs.map((paragraph) => <p key={paragraph}>{paragraph.replace(/\r?\n/g, " ")}</p>)}
+        </section>
+        <a className="secondary about-return" href="/">Back To TheDoPixel</a>
+      </article>
+      <ProductLinks current="license" />
+    </main>
+  );
+}
+
 function About() {
   return (
     <main className="login-page about-page">
@@ -733,6 +768,7 @@ function About() {
         </section>
         <a className="secondary about-return" href="/">Back To TheDoPixel</a>
       </article>
+      <ProductLinks current="about" />
     </main>
   );
 }
@@ -769,7 +805,7 @@ function Login({ onLogin }: { onLogin: (user: User) => void }) {
         {error && <div className="form-error">{error}</div>}
         <button className="primary wide" disabled={busy}>{busy ? "Authenticating…" : "Enter Dashboard"}</button>
         <small className="privacy-note">Local Authentication · Private Network Only</small>
-        <a className="about-link login-about-link" href={aboutUrl}>About TheDoPixel</a>
+        <ProductLinks />
       </form>
     </main>
   );
