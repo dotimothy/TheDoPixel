@@ -719,21 +719,21 @@ function Login({ onLogin }: { onLogin: (user: User) => void }) {
     }
   }
   return (
-    <div className="login-page">
+    <main className="login-page">
       <div className="login-intro">
         <div className="brand-mark hero" aria-hidden="true"><span /><span /><span /><span /></div>
         <h1>The Do <em>Pixel</em></h1>
         <p>Back up your photo and video library to Google Photos through your Pixel.</p>
       </div>
       <form className="login-card" onSubmit={submit}>
-        <h2>Sign in</h2>
+        <h2>Sign In</h2>
         <label>Username<input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" /></label>
         <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" autoFocus /></label>
         {error && <div className="form-error">{error}</div>}
-        <button className="primary wide" disabled={busy}>{busy ? "Authenticating…" : "Enter dashboard"}<span>→</span></button>
-        <small className="privacy-note">Local authentication · Private network only</small>
+        <button className="primary wide" disabled={busy}>{busy ? "Authenticating…" : "Enter Dashboard"}</button>
+        <small className="privacy-note">Local Authentication · Private Network Only</small>
       </form>
-    </div>
+    </main>
   );
 }
 
