@@ -664,7 +664,7 @@ function DashboardApp() {
             {tab === "sources" && <Sources report={report} />}
             {tab === "audit" && <Audit />}
             {tab === "settings" && <Settings report={report} advanced={uiMode === "advanced"} appBuild={appBuild} />}
-            <footer className="dashboard-footer"><ProductLinks /></footer>
+            {tab !== "overview" && <footer className="dashboard-footer"><ProductLinks /></footer>}
           </div>
         </section>
       </main>
@@ -860,6 +860,8 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
   const [enablingNetworkAdb, setEnablingNetworkAdb] = useState(false);
   const [adbPort, setAdbPort] = useState("5555");
   const adbPortInitialized = useRef(false);
+  const deviceDialog = useRef<HTMLDialogElement>(null);
+  const queueDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!dashboard || adbPortInitialized.current) return;
     const configuredPort = dashboard.device.serial?.match(/:(\d+)$/)?.[1];
@@ -1017,18 +1019,52 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
     }
   }
   return (
-    <>
-      <div className="page-heading home-heading">
+    <div className="home-fit">
+      <header className="home-fit-header">
         <h1>Pixel Overview</h1>
-        <div className="page-heading-actions"><button className="secondary advanced-only" onClick={restartAdbServer} disabled={restartingAdbServer}><Icons.refresh className={restartingAdbServer ? "spin" : ""} /> {restartingAdbServer ? "Restarting ADB…" : "Restart ADB server"}</button><button className="secondary" onClick={refreshDevice} disabled={refreshing}><Icons.refresh className={refreshing ? "spin" : ""} /> Refresh device</button></div>
-      </div>
-      <div className="device-banner home-device">
-        <div className="device-illustration"><Icons.phone /><span className={device.state === "device" ? "online" : ""} /></div>
-        <div className="device-identity">
-          <div className="status-line"><span className={`status-pill ${device.state === "device" ? "good" : "bad"}`}>{device.state === "device" ? "Online" : label(device.state)}</span><small>{device.serial}</small></div>
-          <h2>{device.model ? <span className="preserve-case">{device.model}</span> : "Google Pixel"}</h2>
-          <p>Android {device.android_version || "—"} · Last seen {relativeTime(device.observed_at)}</p>
+        <button type="button" className="secondary small" onClick={refreshDevice} disabled={refreshing}>
+          <Icons.refresh className={refreshing ? "spin" : ""} /> {refreshing ? "Refreshing…" : "Refresh Device"}
+        </button>
+      </header>
+      <section className="panel home-fit-device" aria-label="Pixel status">
+        <div>
+          <span className={`status-pill ${device.state === "device" ? "good" : "bad"}`}>{device.state === "device" ? "Online" : label(device.state)}</span>
+          <h2 className="preserve-case">{device.model || "Google Pixel"}</h2>
         </div>
+        <div className="home-fit-readings">
+          <span>Battery <b>{device.battery_level == null ? "—" : `${device.battery_level}%`}</b></span>
+          <span>Temp <b>{device.temperature_c == null ? "—" : `${device.temperature_c.toFixed(1)}°C`}</b></span>
+          <span>Free <b>{targetStorage ? bytes(targetStorage.freeBytes) : "—"}</b></span>
+        </div>
+      </section>
+      {device.error && <button type="button" className="home-fit-warning" title={device.error} onClick={() => deviceDialog.current?.showModal()}>
+        <Icons.warning /> Device Needs Attention
+      </button>}
+      <div className="metric-grid home-metrics">
+        <MetricCard label="In motion" value={queued} sub="Queued or transferring" accent="cyan" />
+        <MetricCard label="Ready to verify" value={awaiting} sub="Human confirmation required" accent="amber" />
+        <MetricCard label="Attention" value={errors} sub={errors ? "Open errors and pauses" : "No active errors"} accent={errors ? "red" : "green"} />
+        <MetricCard label="Last confirmed" value={queue.last_confirmed_upload?.name || "—"} sub={relativeTime(queue.last_confirmed_upload?.confirmed_at)} accent="violet" text />
+      </div>
+      <div className="home-fit-work">
+        <section className="panel overview-active-batch">
+          <div className="panel-head"><h2>{activeBatch ? "Active Batch" : "No Active Batch"}</h2></div>
+          {activeBatch && <div className="batch-list compact"><BatchRow batch={activeBatch} onClick={() => openBatch(activeBatch.id)} /></div>}
+        </section>
+        <QueueControl queue={queue} activeBatch={activeBatch} refresh={refresh} report={report} />
+      </div>
+      <div className="home-fit-actions">
+        <button type="button" className="secondary small" onClick={() => deviceDialog.current?.showModal()}>Device Details</button>
+        <button type="button" className="secondary small" onClick={() => queueDialog.current?.showModal()}>Up Next ({batches.length})</button>
+      </div>
+
+      <dialog ref={deviceDialog} className="home-fit-dialog" aria-labelledby="home-device-details-title">
+        <header>
+          <h2 id="home-device-details-title">Device Details</h2>
+          <button type="button" className="secondary small" onClick={() => deviceDialog.current?.close()}>Close</button>
+        </header>
+        <p>Android {device.android_version || "—"} · Last seen {relativeTime(device.observed_at)}{device.serial ? ` · ${device.serial}` : ""}</p>
+        {device.error && <p role="status" className="home-fit-error">{device.error}</p>}
         <div className="device-stats">
           <MiniStat icon={Icons.battery} label="Battery" value={device.battery_level != null ? `${device.battery_level}%` : "—"} note={device.charging == null ? "Unavailable" : device.charging ? "Charging" : "Not charging"} good={device.charging === true} />
           <MiniStat icon={Icons.temperature} label="Temperature" value={device.temperature_c != null ? `${device.temperature_c.toFixed(1)}°C` : "—"} note={device.temperature_c == null ? "Unavailable" : device.temperature_c >= 42 ? "Paused" : "Nominal"} good={device.temperature_c != null && device.temperature_c < 42} />
@@ -1047,57 +1083,33 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
             good={device.storage_ready === true}
           />
         </div>
-      </div>
-      {device.error && <div className="alert-strip"><Icons.warning /> <div><strong>Device needs attention</strong><span>{device.error}</span></div></div>}
-      <details className="panel home-fold home-network">
-        <summary>
-          <span>Pixel Network</span>
-          <small>{device.network_type ? label(device.network_type) : device.connection_mode === "ftp" ? "FTP Connection" : copyableIp || "Network Unavailable"}</small>
-        </summary>
-        <section className="network-panel">
-          <div className="network-panel-head">
-            <Icons.network />
-            <div className="network-controls">
-              <div className="network-port-control">
-                <label>ADB port<input type="number" min="1" max="65535" inputMode="numeric" value={adbPort} onChange={(event) => setAdbPort(event.target.value)} aria-invalid={!adbPortValid} /></label>
-                <button type="button" className="secondary small" onClick={copyIp} disabled={!copyableIp}>Copy IP</button>
+        <details className="panel home-fold home-network">
+          <summary>
+            <span>Pixel Network</span>
+            <small>{device.network_type ? label(device.network_type) : device.connection_mode === "ftp" ? "FTP Connection" : copyableIp || "Network Unavailable"}</small>
+          </summary>
+          <section className="network-panel">
+            <div className="network-panel-head">
+              <Icons.network />
+              <div className="network-controls">
+                <div className="network-port-control">
+                  <label>ADB port<input type="number" min="1" max="65535" inputMode="numeric" value={adbPort} onChange={(event) => setAdbPort(event.target.value)} aria-invalid={!adbPortValid} /></label>
+                  <button type="button" className="secondary small" onClick={copyIp} disabled={!copyableIp}>Copy IP</button>
+                </div>
+                <button type="button" className="secondary small network-adb-button" onClick={enableAdbOverIp} disabled={enablingNetworkAdb || !adbPortValid}>
+                  <Icons.network /> {enablingNetworkAdb ? "Enabling…" : device.connection_mode === "network" && device.state === "device" ? "Reconfigure ADB over IP" : "Enable ADB over IP"}
+                </button>
               </div>
-              <button type="button" className="secondary small network-adb-button" onClick={enableAdbOverIp} disabled={enablingNetworkAdb || !adbPortValid}>
-                <Icons.network /> {enablingNetworkAdb ? "Enabling…" : device.connection_mode === "network" && device.state === "device" ? "Reconfigure ADB over IP" : "Enable ADB over IP"}
-              </button>
             </div>
-          </div>
-          <div className="network-settings advanced-only">
-            <span><small>Interface</small><b>{device.network_interface || "—"}</b></span>
-            <span><small>IP address</small><b title={networkAddresses.join(", ")}>{networkAddresses.join(", ") || "—"}</b></span>
-            <span><small>Gateway</small><b>{device.network_gateway || "—"}</b></span>
-            <span><small>DNS</small><b title={device.network_dns_servers?.join(", ")}>{device.network_dns_servers?.join(", ") || "—"}</b></span>
-            <span><small>Wi-Fi network</small><b>{device.network_ssid || "—"}</b></span>
-          </div>
-        </section>
-      </details>
-      <div className="metric-grid home-metrics">
-        <MetricCard label="In motion" value={queued} sub="Queued or transferring" accent="cyan" />
-        <MetricCard label="Ready to verify" value={awaiting} sub="Human confirmation required" accent="amber" />
-        <MetricCard label="Attention" value={errors} sub={errors ? "Open errors and pauses" : "No active errors"} accent={errors ? "red" : "green"} />
-        <MetricCard label="Last confirmed" value={queue.last_confirmed_upload?.name || "—"} sub={relativeTime(queue.last_confirmed_upload?.confirmed_at)} accent="violet" text />
-      </div>
-      <div className="overview-work">
-        <QueueControl queue={queue} activeBatch={activeBatch} refresh={refresh} report={report} />
-        <section className={`panel active-batch-panel overview-active-batch ${activeBatch ? "" : "idle"}`}>
-          <div className="panel-head"><div><span className="panel-kicker active-now-label"><i /> Active Now</span><h2>{activeBatch ? "Currently being worked on" : "No batch active right now"}</h2></div></div>
-          {activeBatch && <div className="batch-list compact">
-            <BatchRow batch={activeBatch} onClick={() => openBatch(activeBatch.id)} />
-          </div>}
-        </section>
-      </div>
-      <div className="overview-columns">
-        <section className="panel">
-          <div className="panel-head"><div><span className="panel-kicker">Up Next</span><h2>Other batch summaries</h2></div><small>Up to five in-progress batches</small></div>
-          <div className="batch-summary-list">
-            {batches.length ? batches.map((batch) => <BatchSummaryRow key={batch.id} batch={batch} onClick={() => openBatch(batch.id)} />) : <Empty icon="✓" title={activeBatch ? "No other batches in progress" : "No batches in progress"} text={activeBatch ? "Only the active batch currently needs work." : "Queued batches will appear here."} />}
-          </div>
-        </section>
+            <div className="network-settings advanced-only">
+              <span><small>Interface</small><b>{device.network_interface || "—"}</b></span>
+              <span><small>IP address</small><b title={networkAddresses.join(", ")}>{networkAddresses.join(", ") || "—"}</b></span>
+              <span><small>Gateway</small><b>{device.network_gateway || "—"}</b></span>
+              <span><small>DNS</small><b title={device.network_dns_servers?.join(", ")}>{device.network_dns_servers?.join(", ") || "—"}</b></span>
+              <span><small>Wi-Fi network</small><b>{device.network_ssid || "—"}</b></span>
+            </div>
+          </section>
+        </details>
         <section className="panel photos-card">
           <span className="panel-kicker">Google Photos Probe</span>
           <h2>{photosProbe.heading}</h2>
@@ -1114,9 +1126,26 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
           </details>
           <a className="secondary photos-open" href="https://photos.google.com/" target="_blank" rel="noreferrer"><Icons.photos /> Open Google Photos</a>
         </section>
-      </div>
-      <div className="advanced-only"><TelemetryPanel /></div>
-    </>
+        <details className="home-fold advanced-only">
+          <summary>Device Analytics</summary>
+          <TelemetryPanel />
+        </details>
+        <button type="button" className="secondary small advanced-only" onClick={restartAdbServer} disabled={restartingAdbServer}>
+          <Icons.refresh className={restartingAdbServer ? "spin" : ""} /> {restartingAdbServer ? "Restarting ADB…" : "Restart ADB Server"}
+        </button>
+        <footer className="dashboard-footer"><ProductLinks /></footer>
+      </dialog>
+
+      <dialog ref={queueDialog} className="home-fit-dialog" aria-labelledby="home-upcoming-title">
+        <header>
+          <h2 id="home-upcoming-title">Upcoming Batches</h2>
+          <button type="button" className="secondary small" onClick={() => queueDialog.current?.close()}>Close</button>
+        </header>
+        {batches.length ? <div className="batch-summary-list">
+          {batches.map((batch) => <BatchSummaryRow key={batch.id} batch={batch} onClick={() => { queueDialog.current?.close(); openBatch(batch.id); }} />)}
+        </div> : <p>No batches waiting.</p>}
+      </dialog>
+    </div>
   );
 }
 
