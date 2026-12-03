@@ -394,6 +394,7 @@ main { min-width: 0; }
 .progress-cell i.cancelled { background: #687981; }
 .muted { color: #738690; font: 9px var(--mono); }
 .progress-cell small { min-width: 0; overflow: hidden; color: #596f7a; font: 7px var(--mono); white-space: nowrap; text-overflow: ellipsis; }
+.progress-cell small strong { color: var(--muted); font-size: 10px; }
 .row-arrow { color: #526871; font-size: 20px; }
 .photos-card { padding: 13px 16px; }
 .photos-card h2 { margin: 5px 0 4px; font-size: 16px; }

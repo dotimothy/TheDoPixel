@@ -55,6 +55,59 @@ def test_health_is_public_but_dashboard_is_private(tmp_path: Path) -> None:
         assert client.get("/api/v1/dashboard").status_code == 401
 
 
+def test_source_scan_reports_eta_after_enumeration(tmp_path: Path, monkeypatch) -> None:
+    app = configured_app(tmp_path)
+    scan_events: list[dict] = []
+    timestamps = iter((100, 110, 112, 116, 117))
+
+    def scan_root(_root_id, _paths, report, *, full_verify):
+        report({"phase": "enumerating", "processed": 80, "total": 0})
+        report({"phase": "hashing", "processed": 80, "total": 100})
+        report({"phase": "hashing", "processed": 85, "total": 100})
+        report({"phase": "hashing", "processed": 100, "total": 100})
+        report({"phase": "saving", "processed": 100, "total": 100})
+        return {"files": [], "skipped": [], "stats": {}}
+
+    async def publish(kind, payload):
+        if kind == "scan":
+            scan_events.append(payload)
+
+    monkeypatch.setattr(app.state.repository, "scan_root", scan_root)
+    monkeypatch.setattr(app.state.events, "publish", publish)
+    monkeypatch.setattr(
+        api_module, "time", SimpleNamespace(
+            monotonic=lambda: next(timestamps),
+            perf_counter=time.perf_counter,
+        ),
+    )
+    with TestClient(app) as client:
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"username": "admin", "password": "a secure local password"},
+        )
+        response = client.post(
+            "/api/v1/sources/1/scan",
+            json={},
+            headers={"X-CSRF-Token": login.json()["csrf_token"]},
+        )
+
+    assert response.status_code == 200
+    assert [
+        (event["phase"], event["processed"], event.get("eta_seconds"))
+        for event in scan_events
+        if not event["complete"]
+    ] == [
+        ("enumerating", 0, None),
+        ("enumerating", 80, None),
+        ("hashing", 80, None),
+        ("hashing", 85, 6),
+        ("hashing", 100, None),
+        ("saving", 100, None),
+    ]
+    assert scan_events[-1]["complete"]
+    assert scan_events[-1].get("eta_seconds") is None
+
+
 def test_startup_requeues_media_scan_interrupted_by_restart(tmp_path: Path) -> None:
     app = configured_app(tmp_path)
     source_folder = tmp_path / "restart-scan"

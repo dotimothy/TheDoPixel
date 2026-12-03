@@ -52,6 +52,7 @@ type ScanProgress = {
   skipped: number;
   cached?: number;
   hashed?: number;
+  eta_seconds?: number | null;
   full_verify?: boolean;
   current_name?: string | null;
   complete: boolean;
@@ -187,7 +188,7 @@ function batchEta(batch: Batch): string {
     const rate = batch.transfer_rate_bytes_per_second
       ? ` at ${bytes(batch.transfer_rate_bytes_per_second)}/s`
       : "";
-    return `ETA ~${duration(batch.eta_seconds)}${rate}`;
+    return `Transfer ETA ~${duration(batch.eta_seconds)}${rate}`;
   }
   return batch.processing_started_at ? "ETA calculating…" : "Waiting to start";
 }
@@ -1747,7 +1748,7 @@ function BatchRow({ batch, detailed = false, onClick }: { batch: Batch; detailed
           </div>
           <span>{mediaScan.percent.toFixed(1)}%</span>
         </div>
-        <small>{bytes(transferredBytes)} / {bytes(batch.total_bytes)} transferred · {mediaScan.completed}/{mediaScan.total} scan checks · {progress.ready}/{progress.total} ready · {batchEta(batch)}{activeDetail ? ` · ${activeDetail}` : ""}</small>
+        <small><strong>{batchEta(batch)}</strong> · {bytes(transferredBytes)} / {bytes(batch.total_bytes)} transferred · {mediaScan.completed}/{mediaScan.total} scan checks · {progress.ready}/{progress.total} ready{activeDetail ? ` · ${activeDetail}` : ""}</small>
       </div>
       {detailed && <><span className="muted">{bytes(batch.total_bytes)}</span><span className="muted">{relativeTime(batch.created_at)}</span><span className="row-arrow">›</span></>}
     </button>
@@ -2165,6 +2166,9 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
                             ? `${progress.processed.toLocaleString()} / ${progress.total.toLocaleString()} · ${(progress.cached ?? 0).toLocaleString()} cached · ${(progress.hashed ?? 0).toLocaleString()} hashed`
                             : `${(progress.examined ?? 0).toLocaleString()} files examined · reading folder tree…`}
                     </small>
+                    {!progress.complete && !progress.failed && progress.phase === "hashing" && progress.processed < progress.total && (
+                      <small>{progress.eta_seconds == null ? "Estimating scan time…" : `Scan ETA ~${duration(progress.eta_seconds)}`}</small>
+                    )}
                     {!progress.complete && progress.current_name && <em title={progress.current_name}>{progress.current_name}</em>}
                     {progress.issues?.slice(0, 3).map((issue) => <em className="scan-issue" title={issue.path} key={`${issue.path}:${issue.reason}`}>{issue.reason} · {issue.path}</em>)}
                     {progress.skipped > (progress.issues?.length ?? 0) && <em className="scan-issue">+{progress.skipped - (progress.issues?.length ?? 0)} more issues</em>}

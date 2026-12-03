@@ -1912,6 +1912,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         loop = asyncio.get_running_loop()
         last_progress_at = 0.0
         last_phase = ""
+        hashing_started_at = 0.0
+        hashing_started_processed = 0
         latest_progress = {
             "phase": "enumerating",
             "processed": 0,
@@ -1926,16 +1928,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         def report_progress(scan_progress: dict) -> None:
             nonlocal last_phase, last_progress_at
+            nonlocal hashing_started_at, hashing_started_processed
             latest_progress.update(scan_progress)
             now = time.monotonic()
-            phase_changed = scan_progress["phase"] != last_phase
+            phase = scan_progress["phase"]
+            phase_changed = phase != last_phase
+            eta_seconds = None
+            if phase == "hashing":
+                if phase_changed:
+                    hashing_started_at = now
+                    hashing_started_processed = scan_progress["processed"]
+                elapsed = now - hashing_started_at
+                checked = scan_progress["processed"] - hashing_started_processed
+                remaining = scan_progress["total"] - scan_progress["processed"]
+                if elapsed >= 1 and checked > 0 and remaining > 0:
+                    eta_seconds = max(1, round(remaining * elapsed / checked))
             if not phase_changed and now - last_progress_at < 0.25:
                 return
             last_progress_at = now
-            last_phase = scan_progress["phase"]
+            last_phase = phase
             event_data = {
                 "root_id": root_id,
                 **scan_progress,
+                "eta_seconds": eta_seconds,
                 "complete": False,
                 "failed": False,
             }
