@@ -827,6 +827,7 @@ main { min-width: 0; }
 .login-intro h1 { margin: 0; font-size: clamp(38px, 7vw, 76px); font-weight: 900; line-height: .96; letter-spacing: -.065em; }
 .login-intro h1 em { color: var(--cyan); font-style: normal; text-shadow: 0 0 36px #00e5ff3b; }
 .login-intro > p { width: min(440px, 90%); color: var(--muted); font-size: 15px; line-height: 1.7; margin: 14px auto 0; }
+.login-intro > .login-benefit { color: #b4eff7; font-size: 13px; margin-top: 8px; }
 .login-card { width: min(100%, 430px); padding: clamp(22px, 4vw, 42px); border: 1px solid #40506a; background: #101723df; box-shadow: 0 30px 80px #0008; border-radius: 20px; backdrop-filter: blur(12px); }
 .login-card h2 { text-align: center; font-size: 28px; margin: 0 0 24px; }
 .login-card label { display: block; color: #b3c2d1; font-size: 13px; margin-top: 15px; }
@@ -834,6 +835,19 @@ main { min-width: 0; }
 .login-card .wide { width: 100%; min-height: 48px; margin-top: 23px; }
 .privacy-note { display: block; text-align: center; color: var(--muted); font: 10px var(--mono); margin-top: 17px; }
 .form-error { color: #ff8e8a; font-size: 9px; margin-top: 12px; padding: 9px; border-radius: 5px; background: #321e20; }
+.about-link { color: #b4eff7; font-size: 13px; text-underline-offset: 3px; }
+.about-link:hover { color: var(--cyan); }
+.login-about-link { display: table; padding: 10px 8px 0; margin: 0 auto; }
+.dashboard-footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); text-align: center; }
+.about-page { grid-template-columns: minmax(0, 640px); }
+.about-page h1 { font-size: clamp(32px, 7vw, 66px); }
+.about-card { position: relative; width: 100%; padding: clamp(20px, 5vw, 36px); }
+.about-card section + section { margin-top: 24px; }
+.about-card h2 { margin: 0 0 8px; font-size: clamp(18px, 4vw, 23px); }
+.about-card p, .about-card ol { margin: 0 0 12px; color: var(--muted); line-height: 1.6; }
+.about-card ol { padding-inline-start: 22px; }
+.about-card li + li { margin-top: 6px; }
+.about-return { margin-top: 10px; text-decoration: none; }
 
 @media (max-height: 620px) {
   .login-page { --login-block-padding: 16px; gap: 18px; }

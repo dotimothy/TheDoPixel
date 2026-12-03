@@ -203,7 +203,15 @@ function matchesBatchFilter(batch: Batch, filter: BatchFilter): boolean {
   return !batch.cancelled_at && !batch.confirmed_at && !isBatchReady(batch) && !hasAttention;
 }
 
+const aboutUrl = "/?page=about";
+const pixelStorageHelpUrl = "https://support.google.com/pixelphone/answer/6220791?co=GENIE.Platform%3DAndroid&hl=en";
+
 export default function App() {
+  const page = new URLSearchParams(window.location.search).get("page");
+  return page === "about" ? <About /> : <DashboardApp />;
+}
+
+function DashboardApp() {
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(true);
   const [appBuild, setAppBuild] = useState<{ version: string; revision?: string | null } | null>(null);
@@ -650,6 +658,7 @@ export default function App() {
           {tab === "sources" && <Sources report={report} />}
           {tab === "audit" && <Audit />}
           {tab === "settings" && <Settings report={report} advanced={uiMode === "advanced"} appBuild={appBuild} />}
+          <footer className="dashboard-footer"><a className="about-link" href={aboutUrl}>About TheDoPixel</a></footer>
         </section>
       </main>
       {notice && <div className={`toast ${notice.type}`} role={notice.type === "bad" ? "alert" : "status"}>
@@ -701,6 +710,33 @@ function ServerStoppedScreen({ restarting }: { restarting: boolean }) {
   return <div className="boot stopped-screen"><div className="brand-mark hero"><span /><span /><span /><span /></div><h1>{restarting ? "Installing update…" : "TheDoPixel stopped"}</h1><p>{restarting ? "The server is restarting automatically. This page will reconnect when it is ready." : "This tab can be closed. Restart the server and reload to reconnect."}</p></div>;
 }
 
+function About() {
+  return (
+    <main className="login-page about-page">
+      <header className="login-intro">
+        <div className="brand-mark hero" aria-hidden="true"><span /><span /><span /><span /></div>
+        <h1>About <em>TheDoPixel</em></h1>
+      </header>
+      <article className="panel about-card">
+        <section>
+          <h2>Unlimited Storage With Pixel 1</h2>
+          <p>Google Photos offers free, unlimited Original quality storage for photos and videos backed up from the first-generation Google Pixel (2016).</p>
+          <a className="about-link" href={pixelStorageHelpUrl}>Read Google’s Pixel Backup Policy</a>
+        </section>
+        <section>
+          <h2>How It Works</h2>
+          <ol>
+            <li>Choose photos and videos from your library and queue them in batches.</li>
+            <li>TheDoPixel copies the files to your Pixel. The Google Photos app on the phone backs them up to your Google Account.</li>
+            <li>Confirm the backup in Google Photos before removing the copies from the Pixel. TheDoPixel keeps your source files in place.</li>
+          </ol>
+        </section>
+        <a className="secondary about-return" href="/">Back To TheDoPixel</a>
+      </article>
+    </main>
+  );
+}
+
 function Login({ onLogin }: { onLogin: (user: User) => void }) {
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
@@ -723,7 +759,8 @@ function Login({ onLogin }: { onLogin: (user: User) => void }) {
       <div className="login-intro">
         <div className="brand-mark hero" aria-hidden="true"><span /><span /><span /><span /></div>
         <h1>The Do <em>Pixel</em></h1>
-        <p>Back up your photo and video library to Google Photos through your Pixel.</p>
+        <p>Back your Photo and Video Library to Google Photos through your Google Pixel</p>
+        <p className="login-benefit">Use a first-generation Google Pixel for free, unlimited Original quality backups.</p>
       </div>
       <form className="login-card" onSubmit={submit}>
         <h2>Sign In</h2>
@@ -732,6 +769,7 @@ function Login({ onLogin }: { onLogin: (user: User) => void }) {
         {error && <div className="form-error">{error}</div>}
         <button className="primary wide" disabled={busy}>{busy ? "Authenticating…" : "Enter Dashboard"}</button>
         <small className="privacy-note">Local Authentication · Private Network Only</small>
+        <a className="about-link login-about-link" href={aboutUrl}>About TheDoPixel</a>
       </form>
     </main>
   );
