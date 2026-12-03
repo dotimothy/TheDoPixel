@@ -1079,13 +1079,15 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
         <MetricCard label="Attention" value={errors} sub={errors ? "Open errors and pauses" : "No active errors"} accent={errors ? "red" : "green"} />
         <MetricCard label="Last confirmed" value={queue.last_confirmed_upload?.name || "—"} sub={relativeTime(queue.last_confirmed_upload?.confirmed_at)} accent="violet" text />
       </div>
-      <QueueControl queue={queue} activeBatch={activeBatch} refresh={refresh} report={report} />
-      <section className={`panel active-batch-panel overview-active-batch ${activeBatch ? "" : "idle"}`}>
-        <div className="panel-head"><div><span className="panel-kicker active-now-label"><i /> Active Now</span><h2>{activeBatch ? "Currently being worked on" : "No batch active right now"}</h2></div><small>{activeBatch ? "Pixel Relay is transferring or verifying this batch." : "The next eligible queued batch will appear here automatically."}</small></div>
-        {activeBatch && <div className="batch-list compact">
-          <BatchRow batch={activeBatch} onClick={() => openBatch(activeBatch.id)} />
-        </div>}
-      </section>
+      <div className="overview-work">
+        <QueueControl queue={queue} activeBatch={activeBatch} refresh={refresh} report={report} />
+        <section className={`panel active-batch-panel overview-active-batch ${activeBatch ? "" : "idle"}`}>
+          <div className="panel-head"><div><span className="panel-kicker active-now-label"><i /> Active Now</span><h2>{activeBatch ? "Currently being worked on" : "No batch active right now"}</h2></div></div>
+          {activeBatch && <div className="batch-list compact">
+            <BatchRow batch={activeBatch} onClick={() => openBatch(activeBatch.id)} />
+          </div>}
+        </section>
+      </div>
       <div className="overview-columns">
         <section className="panel">
           <div className="panel-head"><div><span className="panel-kicker">Up Next</span><h2>Other batch summaries</h2></div><small>Up to five in-progress batches</small></div>
@@ -1094,7 +1096,6 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
           </div>
         </section>
         <section className="panel photos-card">
-          <div className="photos-orbit"><Icons.photos /><i /><i /><i /><i /></div>
           <span className="panel-kicker">Google Photos Probe</span>
           <h2>{photosProbe.heading}</h2>
           <p>{photosProbe.summary}</p>
