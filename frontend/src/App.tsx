@@ -1245,6 +1245,8 @@ function MetricCard({ label: cardLabel, value, sub, accent, text = false }: { la
   return <div className={`metric-card ${accent}`}><span>{cardLabel}</span><strong className={text ? "textual" : ""}>{value}</strong><small>{sub}</small><i /></div>;
 }
 
+const batchesPerPage = 5;
+
 function Batches({ queue, refreshQueue, report, requestedBatchId, batchRequestHandled }: { queue?: QueueSummary; refreshQueue: () => Promise<void>; report: (message: string, type?: Notice["type"]) => void; requestedBatchId: string | null; batchRequestHandled: () => void }) {
   const [batches, setBatches] = useState<Batch[]>([]);
   const [failures, setFailures] = useState<FailedItemInventory>({ total: 0, batch_count: 0, items: [] });
@@ -1254,6 +1256,8 @@ function Batches({ queue, refreshQueue, report, requestedBatchId, batchRequestHa
   const [bulkBusy, setBulkBusy] = useState(false);
   const [retryAllBusy, setRetryAllBusy] = useState(false);
   const [filter, setFilter] = useState<BatchFilter>("all");
+  const [view, setView] = useState<"queue" | "history">("queue");
+  const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const load = useCallback(async () => {
     const nextBatches = await api.batches();
@@ -1305,6 +1309,17 @@ function Batches({ queue, refreshQueue, report, requestedBatchId, batchRequestHa
       return next.size === current.size ? current : next;
     });
   }, [batches]);
+  const activeBatch = batches.find((batch) => batch.processing);
+  const matchingBatches = batches.filter(
+    (batch) => batch.id !== activeBatch?.id && matchesBatchFilter(batch, filter)
+  );
+  const pageCount = Math.max(1, Math.ceil(matchingBatches.length / batchesPerPage));
+  const currentPage = Math.min(page, pageCount - 1);
+  const pageStart = currentPage * batchesPerPage;
+  const visibleBatches = matchingBatches.slice(pageStart, pageStart + batchesPerPage);
+  useEffect(() => {
+    setPage((current) => Math.min(current, pageCount - 1));
+  }, [pageCount]);
   if (loading) return <SectionLoader />;
   const filters: { id: BatchFilter; label: string }[] = [
     { id: "all", label: "All" },
@@ -1314,7 +1329,6 @@ function Batches({ queue, refreshQueue, report, requestedBatchId, batchRequestHa
     { id: "attention", label: "Attention" },
     { id: "cancelled", label: "Cancelled" }
   ];
-  const activeBatch = batches.find((batch) => batch.processing);
   const readyToVerify = batches.filter((batch) =>
     isBatchReady(batch) && !batch.confirmed_at && !batch.cancelled_at && !batch.purged_at
   );
@@ -1327,9 +1341,6 @@ function Batches({ queue, refreshQueue, report, requestedBatchId, batchRequestHa
     && Boolean(batch.states.confirmed_backed_up)
     && (batch.states.confirmed_backed_up || 0) + (batch.states.purged_from_pixel || 0)
       === batch.file_count
-  );
-  const visibleBatches = batches.filter(
-    (batch) => batch.id !== activeBatch?.id && matchesBatchFilter(batch, filter)
   );
   const selectedBatches = batches.filter((batch) => selectedBatchIds.has(batch.id));
   const allVisibleSelected = visibleBatches.length > 0
@@ -1495,95 +1506,111 @@ function Batches({ queue, refreshQueue, report, requestedBatchId, batchRequestHa
   }
   return (
     <>
-      <div className="page-heading"><div><div className="page-kicker">Relay Work</div><h1>Batches <span>& queue</span></h1><p>Every file keeps a complete, restart-safe state history.</p></div><div className="page-heading-actions"><button type="button" className="primary amber" disabled={bulkBusy || !readyToVerify.length} onClick={() => void verifyAllReady()}>{bulkBusy ? "Updating…" : `Verify completed (${readyToVerify.length})`}</button><button type="button" className="danger" disabled={bulkBusy || !allBatchesVerified || !verifiedToPurge.length} title={!allBatchesVerified ? "Every non-cancelled batch must be verified first" : undefined} onClick={() => void purgeAllVerified()}>{bulkBusy ? "Updating…" : `Purge all verified (${verifiedToPurge.length})`}</button><button type="button" className="secondary" disabled={bulkBusy} onClick={() => void load()}><Icons.refresh /> Refresh</button></div></div>
-      <div className="batches-work">
-        <QueueControl queue={queue} activeBatch={activeBatch} refresh={refreshQueue} report={report} />
-        <section className={`panel failed-items-panel ${failures.total ? "has-failures" : ""}`}>
-          <div className="panel-head">
-            <div><span className="panel-kicker">Retry Center</span><h2>{failures.total ? `${failures.total.toLocaleString()} failed ${failures.total === 1 ? "item" : "items"}` : "No failed items"}</h2></div>
-            <div className="failed-items-heading-action">
-              <small>{failures.total ? `Across ${failures.batch_count.toLocaleString()} ${failures.batch_count === 1 ? "batch" : "batches"}` : "Anything that needs another try will appear here."}</small>
-              {failures.total > 0 && <button type="button" className="primary" disabled={retryAllBusy} onClick={() => void retryAllFailedItems()}><Icons.refresh /> {retryAllBusy ? "Queuing…" : "Retry all failed items"}</button>}
-            </div>
-          </div>
-          {failures.total > 0 && <div className="item-list failed-item-list">
-            {failures.items.map((item) => <div className="item-row failed-item-row" key={item.id}>
-              <span className={`state-dot ${item.state}`} />
-              <div><strong title={item.path}>{shortPath(item.path)}</strong><small>{item.batch_name} · {bytes(item.size)} · Attempt {item.attempts.toLocaleString()}</small>{item.error_detail && <span className="item-error"><em>{item.error_detail}</em><CopyButton text={item.error_detail} /></span>}</div>
-              <div className="failed-item-actions"><span className={`state ${item.state}`}>{label(item.state)}</span><button type="button" className="secondary small" onClick={() => void api.batch(item.batch_id).then(setSelected).catch((error) => report(error instanceof Error ? error.message : "Batch could not be opened", "bad"))}>Open batch</button></div>
-            </div>)}
-          </div>}
-          {failures.items.length < failures.total && <div className="failed-items-footer">Showing the {failures.items.length.toLocaleString()} most recent failures. Retry all includes all {failures.total.toLocaleString()}.</div>}
-        </section>
+      <div className="page-heading"><div><div className="page-kicker">Relay Work</div><h1>Batches</h1><p>Every file keeps a complete, restart-safe state history.</p></div>{view === "queue" && <div className="page-heading-actions"><button type="button" className="primary amber" disabled={bulkBusy || !readyToVerify.length} onClick={() => void verifyAllReady()}>{bulkBusy ? "Updating…" : `Verify completed (${readyToVerify.length})`}</button><button type="button" className="danger" disabled={bulkBusy || !allBatchesVerified || !verifiedToPurge.length} title={!allBatchesVerified ? "Every non-cancelled batch must be verified first" : undefined} onClick={() => void purgeAllVerified()}>{bulkBusy ? "Updating…" : `Purge all verified (${verifiedToPurge.length})`}</button><button type="button" className="secondary" disabled={bulkBusy} onClick={() => void load()}><Icons.refresh /> Refresh</button></div>}</div>
+      <div className="batch-views" role="group" aria-label="Batches view">
+        <button type="button" aria-pressed={view === "queue"} onClick={() => setView("queue")}>Batch Queue</button>
+        <button type="button" aria-pressed={view === "history"} onClick={() => setView("history")}>Backed-Up Media</button>
       </div>
-      <section className="panel unique-upload-panel">
-        <div className="panel-head"><div><span className="panel-kicker">All-Time Unique Totals</span><h2>Unique relay uploads</h2></div><small>Confirmed and awaiting-verification files, deduplicated together by SHA-256.</small></div>
-        {backupSummary ? <div className="backed-up-summary">
-          <span><small>All unique files</small><b>{(backupSummary.uploaded_total ?? backupSummary.total).toLocaleString()}</b><em>{bytes(backupSummary.uploaded_total_bytes ?? backupSummary.total_bytes)} total</em></span>
-          <span><small>Confirmed</small><b>{backupSummary.total.toLocaleString()}</b><em>{bytes(backupSummary.total_bytes)} verified</em></span>
-          <span><small>Awaiting verification</small><b>{(backupSummary.awaiting_verification_count ?? 0).toLocaleString()}</b><em>{bytes(backupSummary.awaiting_verification_bytes ?? 0)} not yet confirmed</em></span>
-          <span><small>Unique media mix</small><b>{(backupSummary.uploaded_photo_count ?? backupSummary.photo_count).toLocaleString()} / {(backupSummary.uploaded_raw_count ?? backupSummary.raw_count).toLocaleString()} / {(backupSummary.uploaded_video_count ?? backupSummary.video_count).toLocaleString()}</b><em>Photos / RAW / Videos</em></span>
-        </div> : <div className="aggregate-loading">Calculating unique relay uploads…</div>}
-      </section>
-      {activeBatch && <section className="panel active-batch-panel">
-        <div className="panel-head"><div><span className="panel-kicker active-now-label"><i /> Active Now</span><h2>Currently being worked on</h2></div><small>Pixel Relay is transferring or verifying this batch.</small></div>
-        <div className="batch-list compact">
-          <BatchRow batch={activeBatch} onClick={async () => setSelected(await api.batch(activeBatch.id))} />
+      <div hidden={view !== "queue"}>
+        <div className="batches-work">
+          <QueueControl queue={queue} activeBatch={activeBatch} refresh={refreshQueue} report={report} />
+          <section className={`panel failed-items-panel ${failures.total ? "has-failures" : ""}`}>
+            <div className="panel-head">
+              <div><span className="panel-kicker">Retry Center</span><h2>{failures.total ? `${failures.total.toLocaleString()} failed ${failures.total === 1 ? "item" : "items"}` : "No failed items"}</h2></div>
+              <div className="failed-items-heading-action">
+                <small>{failures.total ? `Across ${failures.batch_count.toLocaleString()} ${failures.batch_count === 1 ? "batch" : "batches"}` : "Anything that needs another try will appear here."}</small>
+                {failures.total > 0 && <button type="button" className="primary" disabled={retryAllBusy} onClick={() => void retryAllFailedItems()}><Icons.refresh /> {retryAllBusy ? "Queuing…" : "Retry all failed items"}</button>}
+              </div>
+            </div>
+            {failures.total > 0 && <div className="item-list failed-item-list">
+              {failures.items.map((item) => <div className="item-row failed-item-row" key={item.id}>
+                <span className={`state-dot ${item.state}`} />
+                <div><strong title={item.path}>{shortPath(item.path)}</strong><small>{item.batch_name} · {bytes(item.size)} · Attempt {item.attempts.toLocaleString()}</small>{item.error_detail && <span className="item-error"><em>{item.error_detail}</em><CopyButton text={item.error_detail} /></span>}</div>
+                <div className="failed-item-actions"><span className={`state ${item.state}`}>{label(item.state)}</span><button type="button" className="secondary small" onClick={() => void api.batch(item.batch_id).then(setSelected).catch((error) => report(error instanceof Error ? error.message : "Batch could not be opened", "bad"))}>Open batch</button></div>
+              </div>)}
+            </div>}
+            {failures.items.length < failures.total && <div className="failed-items-footer">Showing the {failures.items.length.toLocaleString()} most recent failures. Retry all includes all {failures.total.toLocaleString()}.</div>}
+          </section>
         </div>
-      </section>}
-      <section className="panel">
-        <div className="batch-filter-bar advanced-only" role="group" aria-label="Filter batches">
-          {filters.map(({ id, label: filterLabel }) => (
-            <button key={id} className={filter === id ? "active" : ""} onClick={() => setFilter(id)}>
-              {filterLabel} <b>{batches.filter((batch) => matchesBatchFilter(batch, id)).length}</b>
-            </button>
-          ))}
-          <small>“Photos confirmed” means manually verified in Pixel Relay.</small>
-        </div>
-        <div className="batch-bulk-bar advanced-only">
-          <label className="batch-select-all">
-            <input
-              type="checkbox"
-              checked={allVisibleSelected}
-              ref={(input) => {
-                if (input) {
-                  input.indeterminate = !allVisibleSelected
-                    && visibleBatches.some((batch) => selectedBatchIds.has(batch.id));
-                }
-              }}
-              disabled={!visibleBatches.length || bulkBusy}
-              onChange={toggleVisibleSelection}
-            />
-            <span>{allVisibleSelected ? "Deselect shown" : "Select shown"}</span>
-          </label>
-          <strong>{selectedBatches.length.toLocaleString()} selected</strong>
-          <div className="batch-bulk-actions">
-            <button type="button" className="secondary small" disabled={bulkBusy || !bulkEligibility.pause.length} onClick={() => void runBulkAction("pause")}>Pause ({bulkEligibility.pause.length})</button>
-            <button type="button" className="secondary small" disabled={bulkBusy || !bulkEligibility.resume.length} onClick={() => void runBulkAction("resume")}>Resume ({bulkEligibility.resume.length})</button>
-            <button type="button" className="secondary small" disabled={bulkBusy || !bulkEligibility.retry.length} onClick={() => void runBulkAction("retry")}><Icons.refresh /> Retry ({bulkEligibility.retry.length})</button>
-            <button type="button" className="danger small" disabled={bulkBusy || !bulkEligibility.cancel.length} onClick={() => void runBulkAction("cancel")}>Cancel ({bulkEligibility.cancel.length})</button>
-            <button type="button" className="secondary small" disabled={bulkBusy || !selectedBatchIds.size} onClick={() => setSelectedBatchIds(new Set())}>Clear</button>
+        {activeBatch && <section className="panel active-batch-panel">
+          <div className="panel-head"><div><span className="panel-kicker active-now-label"><i /> Active Now</span><h2>Currently being worked on</h2></div><small>Pixel Relay is transferring or verifying this batch.</small></div>
+          <div className="batch-list compact">
+            <BatchRow batch={activeBatch} onClick={async () => setSelected(await api.batch(activeBatch.id))} />
           </div>
-        </div>
-        <div className="table-head batch-selectable-head advanced-only"><span /><span>Batch</span><span>Progress</span><span>Size</span><span>Created</span><span /></div>
-        <div className="batch-list">
-          {visibleBatches.map((batch) => <div className={`selectable-batch-row ${selectedBatchIds.has(batch.id) ? "selected" : ""}`} key={batch.id}>
-            <label className="batch-select advanced-only" title={`Select ${batch.name}`}>
+        </section>}
+        <section className="panel">
+          <div className="batch-filter-bar advanced-only" role="group" aria-label="Filter batches">
+            {filters.map(({ id, label: filterLabel }) => (
+              <button key={id} className={filter === id ? "active" : ""} onClick={() => { setFilter(id); setPage(0); }}>
+                {filterLabel} <b>{batches.filter((batch) => matchesBatchFilter(batch, id)).length}</b>
+              </button>
+            ))}
+            <small>“Photos confirmed” means manually verified in Pixel Relay.</small>
+          </div>
+          {matchingBatches.length > 0 && <div className="batch-pagination" role="group" aria-label="Batch pages">
+            <span role="status">{pageStart + 1}–{pageStart + visibleBatches.length} of {matchingBatches.length.toLocaleString()} batches</span>
+            {pageCount > 1 && <div className="batch-page-controls">
+              <button type="button" className="secondary small" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</button>
+              <span>Page {currentPage + 1} of {pageCount}</span>
+              <button type="button" className="secondary small" disabled={currentPage === pageCount - 1} onClick={() => setPage(currentPage + 1)}>Next</button>
+            </div>}
+          </div>}
+          <div className="batch-bulk-bar advanced-only">
+            <label className="batch-select-all">
               <input
                 type="checkbox"
-                aria-label={`Select ${batch.name}`}
-                checked={selectedBatchIds.has(batch.id)}
-                disabled={bulkBusy}
-                onChange={() => toggleBatchSelection(batch.id)}
+                checked={allVisibleSelected}
+                ref={(input) => {
+                  if (input) {
+                    input.indeterminate = !allVisibleSelected
+                      && visibleBatches.some((batch) => selectedBatchIds.has(batch.id));
+                  }
+                }}
+                disabled={!visibleBatches.length || bulkBusy}
+                onChange={toggleVisibleSelection}
               />
+              <span>{allVisibleSelected ? "Deselect this page" : "Select this page"}</span>
             </label>
-            <BatchRow batch={batch} detailed onClick={async () => setSelected(await api.batch(batch.id))} />
-          </div>)}
-          {!batches.length && <Empty icon="□" title="No batches" text="Create one from discovered source media." />}
-          {batches.length > 0 && !visibleBatches.length && <Empty icon="○" title={activeBatch && matchesBatchFilter(activeBatch, filter) ? "No other matching batches" : "No matching batches"} text={activeBatch && matchesBatchFilter(activeBatch, filter) ? "The active batch is shown separately above." : "Choose another status filter."} />}
-        </div>
-      </section>
-      <BackedUpMediaInventory report={report} onSummary={setBackupSummary} />
+            <strong>{selectedBatches.length.toLocaleString()} selected</strong>
+            <div className="batch-bulk-actions">
+              <button type="button" className="secondary small" disabled={bulkBusy || !bulkEligibility.pause.length} onClick={() => void runBulkAction("pause")}>Pause ({bulkEligibility.pause.length})</button>
+              <button type="button" className="secondary small" disabled={bulkBusy || !bulkEligibility.resume.length} onClick={() => void runBulkAction("resume")}>Resume ({bulkEligibility.resume.length})</button>
+              <button type="button" className="secondary small" disabled={bulkBusy || !bulkEligibility.retry.length} onClick={() => void runBulkAction("retry")}><Icons.refresh /> Retry ({bulkEligibility.retry.length})</button>
+              <button type="button" className="danger small" disabled={bulkBusy || !bulkEligibility.cancel.length} onClick={() => void runBulkAction("cancel")}>Cancel ({bulkEligibility.cancel.length})</button>
+              <button type="button" className="secondary small" disabled={bulkBusy || !selectedBatchIds.size} onClick={() => setSelectedBatchIds(new Set())}>Clear</button>
+            </div>
+          </div>
+          <div className="table-head batch-selectable-head advanced-only"><span /><span>Batch</span><span>Progress</span><span>Size</span><span>Created</span><span /></div>
+          <div className="batch-list">
+            {visibleBatches.map((batch) => <div className={`selectable-batch-row ${selectedBatchIds.has(batch.id) ? "selected" : ""}`} key={batch.id}>
+              <label className="batch-select advanced-only" title={`Select ${batch.name}`}>
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${batch.name}`}
+                  checked={selectedBatchIds.has(batch.id)}
+                  disabled={bulkBusy}
+                  onChange={() => toggleBatchSelection(batch.id)}
+                />
+              </label>
+              <BatchRow batch={batch} detailed onClick={async () => setSelected(await api.batch(batch.id))} />
+            </div>)}
+            {!batches.length && <Empty icon="□" title="No batches" text="Create one from discovered source media." />}
+            {batches.length > 0 && !visibleBatches.length && <Empty icon="○" title={activeBatch && matchesBatchFilter(activeBatch, filter) ? "No other matching batches" : "No matching batches"} text={activeBatch && matchesBatchFilter(activeBatch, filter) ? "The active batch is shown separately above." : "Choose another status filter."} />}
+          </div>
+        </section>
+      </div>
+      <div hidden={view !== "history"}>
+        <section className="panel unique-upload-panel">
+          <div className="panel-head"><div><span className="panel-kicker">All-Time Unique Totals</span><h2>Unique relay uploads</h2></div><small>Confirmed and awaiting-verification files, deduplicated together by SHA-256.</small></div>
+          {backupSummary ? <div className="backed-up-summary">
+            <span><small>All unique files</small><b>{(backupSummary.uploaded_total ?? backupSummary.total).toLocaleString()}</b><em>{bytes(backupSummary.uploaded_total_bytes ?? backupSummary.total_bytes)} total</em></span>
+            <span><small>Confirmed</small><b>{backupSummary.total.toLocaleString()}</b><em>{bytes(backupSummary.total_bytes)} verified</em></span>
+            <span><small>Awaiting verification</small><b>{(backupSummary.awaiting_verification_count ?? 0).toLocaleString()}</b><em>{bytes(backupSummary.awaiting_verification_bytes ?? 0)} not yet confirmed</em></span>
+            <span><small>Unique media mix</small><b>{(backupSummary.uploaded_photo_count ?? backupSummary.photo_count).toLocaleString()} / {(backupSummary.uploaded_raw_count ?? backupSummary.raw_count).toLocaleString()} / {(backupSummary.uploaded_video_count ?? backupSummary.video_count).toLocaleString()}</b><em>Photos / RAW / Videos</em></span>
+          </div> : <div className="aggregate-loading">Calculating unique relay uploads…</div>}
+        </section>
+        <BackedUpMediaInventory report={report} onSummary={setBackupSummary} />
+      </div>
       {selected && <BatchDrawer batch={selected} close={() => setSelected(null)} reload={async () => { await load(); setSelected(await api.batch(selected.id)); }} removed={async () => { setSelected(null); setBatches(await api.batches()); }} retriggered={async (batch) => { await load(); setSelected(batch); }} report={report} />}
     </>
   );
