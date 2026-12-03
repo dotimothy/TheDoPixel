@@ -1018,11 +1018,11 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
   }
   return (
     <>
-      <div className="page-heading">
+      <div className="page-heading home-heading">
         <h1>Pixel Overview</h1>
         <div className="page-heading-actions"><button className="secondary advanced-only" onClick={restartAdbServer} disabled={restartingAdbServer}><Icons.refresh className={restartingAdbServer ? "spin" : ""} /> {restartingAdbServer ? "Restarting ADB…" : "Restart ADB server"}</button><button className="secondary" onClick={refreshDevice} disabled={refreshing}><Icons.refresh className={refreshing ? "spin" : ""} /> Refresh device</button></div>
       </div>
-      <div className="device-banner">
+      <div className="device-banner home-device">
         <div className="device-illustration"><Icons.phone /><span className={device.state === "device" ? "online" : ""} /></div>
         <div className="device-identity">
           <div className="status-line"><span className={`status-pill ${device.state === "device" ? "good" : "bad"}`}>{device.state === "device" ? "Online" : label(device.state)}</span><small>{device.serial}</small></div>
@@ -1049,32 +1049,34 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
         </div>
       </div>
       {device.error && <div className="alert-strip"><Icons.warning /> <div><strong>Device needs attention</strong><span>{device.error}</span></div></div>}
-      <section className="network-panel">
-        <div className="network-panel-head">
-          <Icons.network />
-          <div className="network-controls">
-            <div>
-              <span className="panel-kicker">Pixel Network</span>
-              <strong>{device.network_type ? label(device.network_type) : device.connection_mode === "ftp" ? "FTP connection" : "Network unavailable"}</strong>
+      <details className="panel home-fold home-network">
+        <summary>
+          <span>Pixel Network</span>
+          <small>{device.network_type ? label(device.network_type) : device.connection_mode === "ftp" ? "FTP Connection" : copyableIp || "Network Unavailable"}</small>
+        </summary>
+        <section className="network-panel">
+          <div className="network-panel-head">
+            <Icons.network />
+            <div className="network-controls">
+              <div className="network-port-control">
+                <label>ADB port<input type="number" min="1" max="65535" inputMode="numeric" value={adbPort} onChange={(event) => setAdbPort(event.target.value)} aria-invalid={!adbPortValid} /></label>
+                <button type="button" className="secondary small" onClick={copyIp} disabled={!copyableIp}>Copy IP</button>
+              </div>
+              <button type="button" className="secondary small network-adb-button" onClick={enableAdbOverIp} disabled={enablingNetworkAdb || !adbPortValid}>
+                <Icons.network /> {enablingNetworkAdb ? "Enabling…" : device.connection_mode === "network" && device.state === "device" ? "Reconfigure ADB over IP" : "Enable ADB over IP"}
+              </button>
             </div>
-            <div className="network-port-control">
-              <label>ADB port<input type="number" min="1" max="65535" inputMode="numeric" value={adbPort} onChange={(event) => setAdbPort(event.target.value)} aria-invalid={!adbPortValid} /></label>
-              <button type="button" className="secondary small" onClick={copyIp} disabled={!copyableIp}>Copy IP</button>
-            </div>
-            <button type="button" className="secondary small network-adb-button" onClick={enableAdbOverIp} disabled={enablingNetworkAdb || !adbPortValid}>
-              <Icons.network /> {enablingNetworkAdb ? "Enabling…" : device.connection_mode === "network" && device.state === "device" ? "Reconfigure ADB over IP" : "Enable ADB over IP"}
-            </button>
           </div>
-        </div>
-        <div className="network-settings advanced-only">
-          <span><small>Interface</small><b>{device.network_interface || "—"}</b></span>
-          <span><small>IP address</small><b title={networkAddresses.join(", ")}>{networkAddresses.join(", ") || "—"}</b></span>
-          <span><small>Gateway</small><b>{device.network_gateway || "—"}</b></span>
-          <span><small>DNS</small><b title={device.network_dns_servers?.join(", ")}>{device.network_dns_servers?.join(", ") || "—"}</b></span>
-          <span><small>Wi-Fi network</small><b>{device.network_ssid || "—"}</b></span>
-        </div>
-      </section>
-      <div className="metric-grid">
+          <div className="network-settings advanced-only">
+            <span><small>Interface</small><b>{device.network_interface || "—"}</b></span>
+            <span><small>IP address</small><b title={networkAddresses.join(", ")}>{networkAddresses.join(", ") || "—"}</b></span>
+            <span><small>Gateway</small><b>{device.network_gateway || "—"}</b></span>
+            <span><small>DNS</small><b title={device.network_dns_servers?.join(", ")}>{device.network_dns_servers?.join(", ") || "—"}</b></span>
+            <span><small>Wi-Fi network</small><b>{device.network_ssid || "—"}</b></span>
+          </div>
+        </section>
+      </details>
+      <div className="metric-grid home-metrics">
         <MetricCard label="In motion" value={queued} sub="Queued or transferring" accent="cyan" />
         <MetricCard label="Ready to verify" value={awaiting} sub="Human confirmation required" accent="amber" />
         <MetricCard label="Attention" value={errors} sub={errors ? "Open errors and pauses" : "No active errors"} accent={errors ? "red" : "green"} />
@@ -1100,13 +1102,16 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
           <span className="panel-kicker">Google Photos Probe</span>
           <h2>{photosProbe.heading}</h2>
           <p>{photosProbe.summary}</p>
-          <div className="probe-grid">
-            <span className={probeTone(device.photos_installed)}>Installed <b>{probeValue(device.photos_installed, "Yes", "Not found")}</b></span>
-            <span className={photosProbeUnavailable || device.state !== "device" || device.photos_running == null ? "" : device.photos_running ? "good" : "warn"}>Process <b>{probeValue(device.photos_running, "Running", "Idle")}</b></span>
-            <span>Version <b title={device.photos_version || undefined}>{photosProbeUnavailable ? "Unavailable" : device.photos_version || "Unknown"}</b></span>
-            <span>Access <b>{probeAccess}</b></span>
-            <span>Checked <b title={dateTime(device.observed_at)}>{relativeTime(device.observed_at)}</b></span>
-          </div>
+          <details className="home-fold home-photos">
+            <summary>Google Photos Details</summary>
+            <div className="probe-grid">
+              <span className={probeTone(device.photos_installed)}>Installed <b>{probeValue(device.photos_installed, "Yes", "Not found")}</b></span>
+              <span className={photosProbeUnavailable || device.state !== "device" || device.photos_running == null ? "" : device.photos_running ? "good" : "warn"}>Process <b>{probeValue(device.photos_running, "Running", "Idle")}</b></span>
+              <span>Version <b title={device.photos_version || undefined}>{photosProbeUnavailable ? "Unavailable" : device.photos_version || "Unknown"}</b></span>
+              <span>Access <b>{probeAccess}</b></span>
+              <span>Checked <b title={dateTime(device.observed_at)}>{relativeTime(device.observed_at)}</b></span>
+            </div>
+          </details>
           <a className="secondary photos-open" href="https://photos.google.com/" target="_blank" rel="noreferrer"><Icons.photos /> Open Google Photos</a>
         </section>
       </div>
@@ -2576,8 +2581,7 @@ function Settings({ report, advanced, appBuild }: { report: (message: string, ty
               <div><strong>ADB transfer speed</strong><small>Uploads and verifies a disposable 32 MiB non-media file over the saved {settings.connection_mode === "usb" ? "USB ADB" : "network ADB"} control connection, then removes it.</small></div>
               <button type="button" className="secondary small" disabled={speedTesting} onClick={() => void runAdbSpeedTest()}>{speedTesting ? "Testing…" : "Run speed test"}</button>
               {speedTest && <div className="speed-test-result">
-                <span><small>Pixel downlink</small><b>{speedTest.megabits_per_second.toFixed(1)} Mbps</b></span>
-                <span><small>Pixel uplink</small><b>{speedTest.pixel_uplink_megabits_per_second.toFixed(1)} Mbps</b></span>
+                <span><small>Equivalent bit rate</small><b>{speedTest.megabits_per_second.toFixed(1)} Mbps</b></span>
                 <span><small>Test payload</small><b>{bytes(speedTest.size_bytes)} in {speedTest.duration_seconds.toFixed(2)}s</b></span>
                 <span><small>Integrity</small><b>{speedTest.checksum_verified && speedTest.temporary_files_removed ? "Verified · cleaned" : "Needs attention"}</b></span>
               </div>}
