@@ -656,13 +656,15 @@ function DashboardApp() {
             </button>
           ))}
         </div>
-        <section key={tab} className="content">
-          {tab === "overview" && <Overview dashboard={dashboard} refresh={refreshDashboard} report={report} openBatch={openBatch} />}
-          {tab === "batches" && <Batches queue={dashboard?.queue} refreshQueue={refreshDashboard} report={report} requestedBatchId={requestedBatchId} batchRequestHandled={() => setRequestedBatchId(null)} />}
-          {tab === "sources" && <Sources report={report} />}
-          {tab === "audit" && <Audit />}
-          {tab === "settings" && <Settings report={report} advanced={uiMode === "advanced"} appBuild={appBuild} />}
-          <footer className="dashboard-footer"><ProductLinks /></footer>
+        <section key={tab} className="dashboard-scroll" aria-label="Dashboard content" tabIndex={0}>
+          <div className="content">
+            {tab === "overview" && <Overview dashboard={dashboard} refresh={refreshDashboard} report={report} openBatch={openBatch} />}
+            {tab === "batches" && <Batches queue={dashboard?.queue} refreshQueue={refreshDashboard} report={report} requestedBatchId={requestedBatchId} batchRequestHandled={() => setRequestedBatchId(null)} />}
+            {tab === "sources" && <Sources report={report} />}
+            {tab === "audit" && <Audit />}
+            {tab === "settings" && <Settings report={report} advanced={uiMode === "advanced"} appBuild={appBuild} />}
+            <footer className="dashboard-footer"><ProductLinks /></footer>
+          </div>
         </section>
       </main>
       {notice && <div className={`toast ${notice.type}`} role={notice.type === "bad" ? "alert" : "status"}>
