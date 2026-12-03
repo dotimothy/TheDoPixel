@@ -574,8 +574,7 @@ export default function App() {
       </aside>
       <main>
         <header className="topbar">
-          <button className="mobile-brand" onClick={() => setTab("overview")}><div className="brand-mark mini"><span /><span /><span /><span /></div> TheDoPixel</button>
-          <div className="eyebrow">THE DO LAB / THE DO PIXEL</div>
+          <button className="mobile-brand" aria-label="TheDoPixel home" onClick={() => setTab("overview")}><span className="brand-mark mini" aria-hidden="true"><span /><span /><span /><span /></span> TheDoPixel</button>
           <div className="top-actions">
             <span className="secure-label">PRIVATE NETWORK</span>
             <div className="ui-mode-toggle" role="group" aria-label="Interface detail level">
@@ -721,17 +720,13 @@ function Login({ onLogin }: { onLogin: (user: User) => void }) {
   }
   return (
     <div className="login-page">
-      <div className="login-grid" />
       <div className="login-intro">
-        <div className="brand login-brand"><div className="brand-mark"><span /><span /><span /><span /></div><div><strong>TheDoPixel</strong><small>MEDIA APPLIANCE</small></div></div>
-        <h1>Your archive,<br /><em>in motion.</em></h1>
-        <p>A private bridge from your source library to Google Photos, powered by a genuine Pixel.</p>
-        <div className="signal-line"><i /><i /><i /><i /><i /></div>
+        <div className="brand-mark hero" aria-hidden="true"><span /><span /><span /><span /></div>
+        <h1>The Do <em>Pixel</em></h1>
+        <p>Back up your photo and video library to Google Photos through your Pixel.</p>
       </div>
       <form className="login-card" onSubmit={submit}>
-        <div className="card-kicker">AUTHORIZED ACCESS</div>
-        <h2>Welcome back</h2>
-        <p>Sign in to manage the relay.</p>
+        <h2>Sign in</h2>
         <label>Username<input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" /></label>
         <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" autoFocus /></label>
         {error && <div className="form-error">{error}</div>}
@@ -947,14 +942,14 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
   return (
     <>
       <div className="page-heading">
-        <div><div className="page-kicker">OPERATIONS</div><h1>Good {timeGreeting()}. <span>Here’s the relay.</span></h1></div>
+        <h1>Pixel overview</h1>
         <div className="page-heading-actions"><button className="secondary advanced-only" onClick={restartAdbServer} disabled={restartingAdbServer}><Icons.refresh className={restartingAdbServer ? "spin" : ""} /> {restartingAdbServer ? "Restarting ADB…" : "Restart ADB server"}</button><button className="secondary" onClick={refreshDevice} disabled={refreshing}><Icons.refresh className={refreshing ? "spin" : ""} /> Refresh device</button></div>
       </div>
       <div className="device-banner">
         <div className="device-illustration"><Icons.phone /><span className={device.state === "device" ? "online" : ""} /></div>
         <div className="device-identity">
           <div className="status-line"><span className={`status-pill ${device.state === "device" ? "good" : "bad"}`}>{device.state === "device" ? "ONLINE" : label(device.state)}</span><small>{device.serial}</small></div>
-          <h2>{device.model || "Google Pixel"}</h2>
+          <h2>{device.model ? <span className="preserve-case">{device.model}</span> : "Google Pixel"}</h2>
           <p>Android {device.android_version || "—"} · Last seen {relativeTime(device.observed_at)}</p>
         </div>
         <div className="device-stats">
@@ -978,7 +973,22 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
       </div>
       {device.error && <div className="alert-strip"><Icons.warning /> <div><strong>Device needs attention</strong><span>{device.error}</span></div></div>}
       <section className="network-panel">
-        <div className="network-panel-head"><Icons.network /><div><span className="panel-kicker">PIXEL NETWORK</span><strong>{device.network_type ? label(device.network_type) : device.connection_mode === "ftp" ? "FTP connection" : "Network unavailable"}</strong><div className="network-port-control"><label>ADB port<input type="number" min="1" max="65535" inputMode="numeric" value={adbPort} onChange={(event) => setAdbPort(event.target.value)} aria-invalid={!adbPortValid} /></label><button type="button" className="secondary small" onClick={copyIp} disabled={!copyableIp}>Copy IP</button></div><button type="button" className="secondary small network-adb-button" onClick={enableAdbOverIp} disabled={enablingNetworkAdb || !adbPortValid}><Icons.network /> {enablingNetworkAdb ? "Enabling…" : device.connection_mode === "network" && device.state === "device" ? "Reconfigure ADB over IP" : "Enable ADB over IP"}</button></div></div>
+        <div className="network-panel-head">
+          <Icons.network />
+          <div className="network-controls">
+            <div>
+              <span className="panel-kicker">PIXEL NETWORK</span>
+              <strong>{device.network_type ? label(device.network_type) : device.connection_mode === "ftp" ? "FTP connection" : "Network unavailable"}</strong>
+            </div>
+            <div className="network-port-control">
+              <label>ADB port<input type="number" min="1" max="65535" inputMode="numeric" value={adbPort} onChange={(event) => setAdbPort(event.target.value)} aria-invalid={!adbPortValid} /></label>
+              <button type="button" className="secondary small" onClick={copyIp} disabled={!copyableIp}>Copy IP</button>
+            </div>
+            <button type="button" className="secondary small network-adb-button" onClick={enableAdbOverIp} disabled={enablingNetworkAdb || !adbPortValid}>
+              <Icons.network /> {enablingNetworkAdb ? "Enabling…" : device.connection_mode === "network" && device.state === "device" ? "Reconfigure ADB over IP" : "Enable ADB over IP"}
+            </button>
+          </div>
+        </div>
         <div className="network-settings advanced-only">
           <span><small>Interface</small><b>{device.network_interface || "—"}</b></span>
           <span><small>IP address</small><b title={networkAddresses.join(", ")}>{networkAddresses.join(", ") || "—"}</b></span>
@@ -1723,9 +1733,9 @@ function BatchDrawer({ batch, close, reload, removed, retriggered, report }: { b
   return (
     <div className="drawer-backdrop" onMouseDown={(event) => event.target === event.currentTarget && close()}>
       <aside className="drawer">
-        <button className="drawer-close" onClick={close}><Icons.close /></button>
+        <button className="drawer-close" aria-label="Close batch details" onClick={close}><Icons.close /></button>
         <span className="page-kicker">BATCH / {batch.id.slice(0, 8)}</span>
-        <h2>{batch.name}</h2>
+        <h2 className="preserve-case">{batch.name}</h2>
         <p>{items.length} files · {bytes(batch.total_bytes)} · Created {dateTime(batch.created_at)}{batch.series_total ? ` · Part ${batch.series_index} of ${batch.series_total}` : ""} · {batchEta(batch)}</p>
         {photosSearch && <div className="safety-action google-photos-action batch-top-action"><div><strong>Review this batch part in Google Photos</strong><small>Date filter: {photosSearch.dateLabel}, based only on photo/RAW modified dates in this batch{batch.series_total ? ` part ${batch.series_index} of ${batch.series_total}` : ""}.</small></div><a className="secondary" href={photosSearch.href} target="_blank" rel="noreferrer"><Icons.photos /> Open Google Photos</a></div>}
         {batch.paused_at && <div className="series-note"><strong>{batch.processing ? "Pause requested" : "Batch paused"}</strong><small>{batch.processing ? "The current transfer and integrity check will finish safely. Pixel Relay will not start another file from this batch." : `No additional files will transfer until this batch is resumed. Paused ${relativeTime(batch.paused_at)}.`}</small></div>}
@@ -2332,7 +2342,6 @@ function Settings({ report, advanced, appBuild }: { report: (message: string, ty
       }
       const saved = await api.updateSettings({
         device_serial: form.device_serial,
-        expected_primary_uuid: form.expected_primary_uuid,
         connection_mode: form.connection_mode,
         ftp_host: form.ftp_host,
         ftp_port: form.ftp_port,
@@ -2971,9 +2980,9 @@ function StorageSelector({
     {!choices && <SectionLoader />}
     {adoptionMedium && <div className="adoption-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && closeAdoption()}>
       <section className="adoption-dialog" role="dialog" aria-modal="true" aria-labelledby="adoption-title">
-        <button type="button" className="drawer-close" disabled={submittingAdoption} onClick={() => closeAdoption()}><Icons.close /></button>
+        <button type="button" className="drawer-close" aria-label="Close adoption dialog" disabled={submittingAdoption} onClick={() => closeAdoption()}><Icons.close /></button>
         <span className="panel-kicker">DESTRUCTIVE AND IRREVERSIBLE</span>
-        <h2 id="adoption-title">Adopt {adoptionMedium.label || adoptionMedium.disk_id}?</h2>
+        <h2 id="adoption-title">Adopt <span className="preserve-case">{adoptionMedium.label || adoptionMedium.disk_id}</span>?</h2>
         <div className="adoption-warning"><Icons.warning /><div><strong>Every file and partition on this medium will be erased.</strong><small>Android will repartition and encrypt it for this Pixel. Other computers will no longer be able to mount it, and disconnecting adopted USB storage can cause corruption.</small></div></div>
         <dl>
           <div><dt>Disk ID</dt><dd><code>{adoptionMedium.disk_id}</code></dd></div>
@@ -3117,7 +3126,7 @@ function ServerDirectoryBrowser({
       <section className="directory-browser" role="dialog" aria-modal="true" aria-label={title}>
         <div className="directory-browser-head">
           <div><span className="page-kicker">SERVER FILESYSTEM</span><h2>{title}</h2></div>
-          <button type="button" className="drawer-close" onClick={close}><Icons.close /></button>
+          <button type="button" className="drawer-close" aria-label="Close server browser" onClick={close}><Icons.close /></button>
         </div>
         <p>Browse folders and drives visible to the Pixel Relay service on this host.</p>
         <form className="directory-path" onSubmit={(event) => { event.preventDefault(); void load(pathInput); }}>
@@ -3129,7 +3138,7 @@ function ServerDirectoryBrowser({
         </div>}
         {error && <div className="alert-strip"><Icons.warning /><div><strong>Folder unavailable</strong><span>{error}</span></div></div>}
         <div className="directory-list">
-          {listing?.parent && <button type="button" onClick={() => void load(listing.parent!)}><span>↰</span><div><strong>Parent folder</strong><small>{listing.parent}</small></div></button>}
+          {listing?.parent && <button type="button" onClick={() => void load(listing.parent!)}><span>↰</span><div><strong>Parent Folder</strong><small>{listing.parent}</small></div></button>}
           {listing?.entries.map((entry) => <button type="button" key={entry.path} onClick={() => void load(entry.path)}><span><Icons.source /></span><div><strong>{entry.name}</strong><small>{entry.path}</small></div></button>)}
           {!loading && listing && !listing.entries.length && !listing.parent && <Empty icon="□" title="No subfolders" text="Select this folder or enter another server path." />}
           {loading && <SectionLoader />}
@@ -3257,11 +3266,4 @@ function Empty({ icon, title, text }: { icon: string; title: string; text: strin
 
 function SectionLoader() {
   return <div className="section-loader"><i /><i /><i /><span>Loading appliance state…</span></div>;
-}
-
-function timeGreeting() {
-  const hour = new Date().getHours();
-  if (hour < 12) return "morning";
-  if (hour < 18) return "afternoon";
-  return "evening";
 }
