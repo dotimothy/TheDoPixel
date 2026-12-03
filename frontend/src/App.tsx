@@ -555,7 +555,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark"><span /><span /><span /><span /></div>
-          <div><strong>TheDoPixel</strong><small>MEDIA APPLIANCE</small></div>
+          <div><strong>TheDoPixel</strong><small>Media Appliance</small></div>
         </div>
         <nav>
           {visibleNav.map(({ id, label: navLabel, icon: NavIcon }) => (
@@ -576,7 +576,7 @@ export default function App() {
         <header className="topbar">
           <button className="mobile-brand" aria-label="TheDoPixel home" onClick={() => setTab("overview")}><span className="brand-mark mini" aria-hidden="true"><span /><span /><span /><span /></span> TheDoPixel</button>
           <div className="top-actions">
-            <span className="secure-label">PRIVATE NETWORK</span>
+            <span className="secure-label">Private Network</span>
             <div className="ui-mode-toggle" role="group" aria-label="Interface detail level">
               <button type="button" className={uiMode === "simple" ? "active" : ""} onClick={() => setUiMode("simple")}>Simple</button>
               <button type="button" className={uiMode === "advanced" ? "active" : ""} onClick={() => setUiMode("advanced")}>Advanced</button>
@@ -661,7 +661,7 @@ export default function App() {
       {showQuickStart && <div className="quick-start-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && closeQuickStart()}>
         <section className="quick-start-dialog" role="dialog" aria-modal="true" aria-labelledby="quick-start-title">
           <button type="button" className="drawer-close" aria-label="Close first-time guide" onClick={closeQuickStart}><Icons.close /></button>
-          <span className="panel-kicker">LET’S GET STARTED</span>
+          <span className="panel-kicker">Let’s Get Started</span>
           <h2 id="quick-start-title">Back up your photos in five easy steps</h2>
           <p className="quick-start-intro"><strong>Your original files are safe.</strong> TheDoPixel only copies them. It never deletes them from your computer or storage drive.</p>
           <ol className="quick-start-list">
@@ -679,7 +679,7 @@ export default function App() {
         <section className="notification-prompt" role="dialog" aria-modal="true" aria-labelledby="notification-prompt-title">
           <div className="notification-prompt-icon"><Icons.bell /></div>
           <div>
-            <span className="card-kicker">BATCH ALERTS</span>
+            <span className="card-kicker">Batch Alerts</span>
             <h2 id="notification-prompt-title">Know when each part is ready</h2>
             <p>Allow TheDoPixel to notify you when a batch or multi-batch part finishes processing.</p>
           </div>
@@ -772,7 +772,7 @@ function QueueControl({ queue, activeBatch, refresh, report }: { queue?: QueueSu
     }
   }
   return <section className={`queue-control ${mode}`}>
-    <div className="queue-control-state"><i /><div><span className="panel-kicker">GLOBAL QUEUE</span><strong>{heading}</strong><small>{detail}</small></div></div>
+    <div className="queue-control-state"><i /><div><span className="panel-kicker">Global Queue</span><strong>{heading}</strong><small>{detail}</small></div></div>
     <button type="button" className={stopped || draining ? "primary" : "secondary"} disabled={busy} onClick={() => void toggle()}>{busy ? "Updating…" : stopped || draining ? "Start queue" : "Stop after current batch"}</button>
   </section>;
 }
@@ -942,13 +942,13 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
   return (
     <>
       <div className="page-heading">
-        <h1>Pixel overview</h1>
+        <h1>Pixel Overview</h1>
         <div className="page-heading-actions"><button className="secondary advanced-only" onClick={restartAdbServer} disabled={restartingAdbServer}><Icons.refresh className={restartingAdbServer ? "spin" : ""} /> {restartingAdbServer ? "Restarting ADB…" : "Restart ADB server"}</button><button className="secondary" onClick={refreshDevice} disabled={refreshing}><Icons.refresh className={refreshing ? "spin" : ""} /> Refresh device</button></div>
       </div>
       <div className="device-banner">
         <div className="device-illustration"><Icons.phone /><span className={device.state === "device" ? "online" : ""} /></div>
         <div className="device-identity">
-          <div className="status-line"><span className={`status-pill ${device.state === "device" ? "good" : "bad"}`}>{device.state === "device" ? "ONLINE" : label(device.state)}</span><small>{device.serial}</small></div>
+          <div className="status-line"><span className={`status-pill ${device.state === "device" ? "good" : "bad"}`}>{device.state === "device" ? "Online" : label(device.state)}</span><small>{device.serial}</small></div>
           <h2>{device.model ? <span className="preserve-case">{device.model}</span> : "Google Pixel"}</h2>
           <p>Android {device.android_version || "—"} · Last seen {relativeTime(device.observed_at)}</p>
         </div>
@@ -977,7 +977,7 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
           <Icons.network />
           <div className="network-controls">
             <div>
-              <span className="panel-kicker">PIXEL NETWORK</span>
+              <span className="panel-kicker">Pixel Network</span>
               <strong>{device.network_type ? label(device.network_type) : device.connection_mode === "ftp" ? "FTP connection" : "Network unavailable"}</strong>
             </div>
             <div className="network-port-control">
@@ -1005,21 +1005,21 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
       </div>
       <QueueControl queue={queue} activeBatch={activeBatch} refresh={refresh} report={report} />
       <section className={`panel active-batch-panel overview-active-batch ${activeBatch ? "" : "idle"}`}>
-        <div className="panel-head"><div><span className="panel-kicker active-now-label"><i /> ACTIVE NOW</span><h2>{activeBatch ? "Currently being worked on" : "No batch active right now"}</h2></div><small>{activeBatch ? "Pixel Relay is transferring or verifying this batch." : "The next eligible queued batch will appear here automatically."}</small></div>
+        <div className="panel-head"><div><span className="panel-kicker active-now-label"><i /> Active Now</span><h2>{activeBatch ? "Currently being worked on" : "No batch active right now"}</h2></div><small>{activeBatch ? "Pixel Relay is transferring or verifying this batch." : "The next eligible queued batch will appear here automatically."}</small></div>
         {activeBatch && <div className="batch-list compact">
           <BatchRow batch={activeBatch} onClick={() => openBatch(activeBatch.id)} />
         </div>}
       </section>
       <div className="overview-columns">
         <section className="panel">
-          <div className="panel-head"><div><span className="panel-kicker">UP NEXT</span><h2>Other batch summaries</h2></div><small>Up to five in-progress batches</small></div>
+          <div className="panel-head"><div><span className="panel-kicker">Up Next</span><h2>Other batch summaries</h2></div><small>Up to five in-progress batches</small></div>
           <div className="batch-summary-list">
             {batches.length ? batches.map((batch) => <BatchSummaryRow key={batch.id} batch={batch} onClick={() => openBatch(batch.id)} />) : <Empty icon="✓" title={activeBatch ? "No other batches in progress" : "No batches in progress"} text={activeBatch ? "Only the active batch currently needs work." : "Queued batches will appear here."} />}
           </div>
         </section>
         <section className="panel photos-card">
           <div className="photos-orbit"><Icons.photos /><i /><i /><i /><i /></div>
-          <span className="panel-kicker">GOOGLE PHOTOS PROBE</span>
+          <span className="panel-kicker">Google Photos Probe</span>
           <h2>{photosProbe.heading}</h2>
           <p>{photosProbe.summary}</p>
           <div className="probe-grid">
@@ -1067,7 +1067,7 @@ function TelemetryPanel() {
   }, [hours]);
   return <section className="panel telemetry-panel">
     <div className="panel-head telemetry-head">
-      <div><span className="panel-kicker">DEVICE ANALYTICS</span><h2>Pixel health over time</h2><small>{telemetry?.sample_count || 0} readings in this window</small></div>
+      <div><span className="panel-kicker">Device Analytics</span><h2>Pixel health over time</h2><small>{telemetry?.sample_count || 0} readings in this window</small></div>
       <div className="telemetry-ranges" role="group" aria-label="Telemetry time range">
         {[6, 24, 168, 720].map((range) => <button key={range} className={hours === range ? "active" : ""} onClick={() => setHours(range)}>{range < 24 ? `${range}h` : range === 24 ? "24h" : range === 168 ? "7d" : "30d"}</button>)}
       </div>
@@ -1418,11 +1418,11 @@ function Batches({ queue, refreshQueue, report, requestedBatchId, batchRequestHa
   }
   return (
     <>
-      <div className="page-heading"><div><div className="page-kicker">RELAY WORK</div><h1>Batches <span>& queue</span></h1><p>Every file keeps a complete, restart-safe state history.</p></div><div className="page-heading-actions"><button type="button" className="primary amber" disabled={bulkBusy || !readyToVerify.length} onClick={() => void verifyAllReady()}>{bulkBusy ? "Updating…" : `Verify completed (${readyToVerify.length})`}</button><button type="button" className="danger" disabled={bulkBusy || !allBatchesVerified || !verifiedToPurge.length} title={!allBatchesVerified ? "Every non-cancelled batch must be verified first" : undefined} onClick={() => void purgeAllVerified()}>{bulkBusy ? "Updating…" : `Purge all verified (${verifiedToPurge.length})`}</button><button type="button" className="secondary" disabled={bulkBusy} onClick={() => void load()}><Icons.refresh /> Refresh</button></div></div>
+      <div className="page-heading"><div><div className="page-kicker">Relay Work</div><h1>Batches <span>& queue</span></h1><p>Every file keeps a complete, restart-safe state history.</p></div><div className="page-heading-actions"><button type="button" className="primary amber" disabled={bulkBusy || !readyToVerify.length} onClick={() => void verifyAllReady()}>{bulkBusy ? "Updating…" : `Verify completed (${readyToVerify.length})`}</button><button type="button" className="danger" disabled={bulkBusy || !allBatchesVerified || !verifiedToPurge.length} title={!allBatchesVerified ? "Every non-cancelled batch must be verified first" : undefined} onClick={() => void purgeAllVerified()}>{bulkBusy ? "Updating…" : `Purge all verified (${verifiedToPurge.length})`}</button><button type="button" className="secondary" disabled={bulkBusy} onClick={() => void load()}><Icons.refresh /> Refresh</button></div></div>
       <QueueControl queue={queue} activeBatch={activeBatch} refresh={refreshQueue} report={report} />
       <section className={`panel failed-items-panel ${failures.total ? "has-failures" : ""}`}>
         <div className="panel-head">
-          <div><span className="panel-kicker">RETRY CENTER</span><h2>{failures.total ? `${failures.total.toLocaleString()} failed ${failures.total === 1 ? "item" : "items"}` : "No failed items"}</h2></div>
+          <div><span className="panel-kicker">Retry Center</span><h2>{failures.total ? `${failures.total.toLocaleString()} failed ${failures.total === 1 ? "item" : "items"}` : "No failed items"}</h2></div>
           <div className="failed-items-heading-action">
             <small>{failures.total ? `Across ${failures.batch_count.toLocaleString()} ${failures.batch_count === 1 ? "batch" : "batches"}` : "Anything that needs another try will appear here."}</small>
             {failures.total > 0 && <button type="button" className="primary" disabled={retryAllBusy} onClick={() => void retryAllFailedItems()}><Icons.refresh /> {retryAllBusy ? "Queuing…" : "Retry all failed items"}</button>}
@@ -1438,7 +1438,7 @@ function Batches({ queue, refreshQueue, report, requestedBatchId, batchRequestHa
         {failures.items.length < failures.total && <div className="failed-items-footer">Showing the {failures.items.length.toLocaleString()} most recent failures. Retry all includes all {failures.total.toLocaleString()}.</div>}
       </section>
       <section className="panel unique-upload-panel">
-        <div className="panel-head"><div><span className="panel-kicker">ALL-TIME UNIQUE TOTALS</span><h2>Unique relay uploads</h2></div><small>Confirmed and awaiting-verification files, deduplicated together by SHA-256.</small></div>
+        <div className="panel-head"><div><span className="panel-kicker">All-Time Unique Totals</span><h2>Unique relay uploads</h2></div><small>Confirmed and awaiting-verification files, deduplicated together by SHA-256.</small></div>
         {backupSummary ? <div className="backed-up-summary">
           <span><small>All unique files</small><b>{(backupSummary.uploaded_total ?? backupSummary.total).toLocaleString()}</b><em>{bytes(backupSummary.uploaded_total_bytes ?? backupSummary.total_bytes)} total</em></span>
           <span><small>Confirmed</small><b>{backupSummary.total.toLocaleString()}</b><em>{bytes(backupSummary.total_bytes)} verified</em></span>
@@ -1447,7 +1447,7 @@ function Batches({ queue, refreshQueue, report, requestedBatchId, batchRequestHa
         </div> : <div className="aggregate-loading">Calculating unique relay uploads…</div>}
       </section>
       {activeBatch && <section className="panel active-batch-panel">
-        <div className="panel-head"><div><span className="panel-kicker active-now-label"><i /> ACTIVE NOW</span><h2>Currently being worked on</h2></div><small>Pixel Relay is transferring or verifying this batch.</small></div>
+        <div className="panel-head"><div><span className="panel-kicker active-now-label"><i /> Active Now</span><h2>Currently being worked on</h2></div><small>Pixel Relay is transferring or verifying this batch.</small></div>
         <div className="batch-list compact">
           <BatchRow batch={activeBatch} onClick={async () => setSelected(await api.batch(activeBatch.id))} />
         </div>
@@ -1565,12 +1565,12 @@ function BackedUpMediaInventory({ report, onSummary }: { report: (message: strin
   const mediaLabel = (item: BackedUpItem) => isRaw(item)
     ? "RAW"
     : item.media_kind === "video"
-      ? "VIDEO"
-      : "PHOTO";
+      ? "Video"
+      : "Photo";
 
   return <section className="panel backed-up-inventory">
     <div className="panel-head backed-up-head">
-      <div><span className="panel-kicker">CONFIRMED GOOGLE PHOTOS HISTORY</span><h2>Backed-up media</h2><p>One row per unique SHA-256. Repeated confirmations are counted without duplicating media totals.</p></div>
+      <div><span className="panel-kicker">Confirmed Google Photos History</span><h2>Backed-up media</h2><p>One row per unique SHA-256. Repeated confirmations are counted without duplicating media totals.</p></div>
       <button type="button" className="secondary small" disabled={loading} onClick={() => void load(true)}><Icons.refresh className={loading ? "spin" : ""} /> {loading ? "Loading…" : "Refresh"}</button>
     </div>
     {inventory && <div className="backed-up-summary">
@@ -1582,14 +1582,14 @@ function BackedUpMediaInventory({ report, onSummary }: { report: (message: strin
     <div className="backed-up-controls">
       <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter by filename or batch…" />
       <div role="group" aria-label="Filter backed-up media">
-        {(["all", "photo", "raw", "video"] as const).map((kind) => <button type="button" key={kind} className={mediaFilter === kind ? "active" : ""} onClick={() => setMediaFilter(kind)}>{kind === "all" ? "All" : kind.toUpperCase()}</button>)}
+        {(["all", "photo", "raw", "video"] as const).map((kind) => <button type="button" key={kind} className={mediaFilter === kind ? "active" : ""} onClick={() => setMediaFilter(kind)}>{kind === "raw" ? "RAW" : label(kind)}</button>)}
       </div>
     </div>
     <div className="backed-up-list">
       {visible.map((item) => <div className="backed-up-row" key={item.id}>
         <span className={`file-type ${isRaw(item) ? "raw" : item.media_kind}`}>{mediaLabel(item)}</span>
         <div><strong title={item.path}>{shortPath(item.path)}</strong><small>{item.batch_name} · {bytes(item.size)} · Last confirmed {dateTime(item.latest_confirmed_at)}{item.confirmation_count > 1 ? ` · ${item.confirmation_count.toLocaleString()} confirmations since ${dateTime(item.first_confirmed_at)}` : ""}</small></div>
-        <span className={`backup-copy-state ${item.retained_copy_count ? "retained" : "purged"}`}>{item.retained_copy_count ? `${item.retained_copy_count} RETAINED${item.purged_copy_count ? ` · ${item.purged_copy_count} PURGED` : ""}` : `${item.purged_copy_count} PIXEL ${item.purged_copy_count === 1 ? "COPY" : "COPIES"} PURGED`}</span>
+        <span className={`backup-copy-state ${item.retained_copy_count ? "retained" : "purged"}`}>{item.retained_copy_count ? `${item.retained_copy_count} Retained${item.purged_copy_count ? ` · ${item.purged_copy_count} Purged` : ""}` : `${item.purged_copy_count} PIXEL ${item.purged_copy_count === 1 ? "COPY" : "COPIES"} Purged`}</span>
         <a className="secondary small" href={`/?tab=batches&batch=${encodeURIComponent(item.batch_id)}`}>Open batch</a>
       </div>)}
       {!loading && inventory && !visible.length && <Empty icon="✓" title={inventory.total ? "No matching backed-up items" : "No confirmed backups yet"} text={inventory.total ? "Change the media or text filter." : "Items appear after you explicitly confirm a completed Google Photos backup."} />}
@@ -1618,7 +1618,7 @@ function BatchRow({ batch, detailed = false, onClick }: { batch: Batch; detailed
   ].filter(Boolean).join(" · ");
   return (
     <button className={`batch-row ${detailed ? "detailed" : ""}`} onClick={onClick}>
-      <div className="batch-name"><span className={`batch-glyph ${hasError ? "error" : ""}`}>{batch.cancelled_at ? "×" : batch.purged_at ? "✓" : batch.paused_at ? "Ⅱ" : "↗"}</span><div><strong>{batch.name}</strong><small>{batch.photo_count || 0} photo{batch.photo_count === 1 ? "" : "s"} · {batch.raw_count || 0} RAW · {batch.video_count || 0} video{batch.video_count === 1 ? "" : "s"} · <b>{status}</b>{batch.series_total ? ` · PART ${batch.series_index}/${batch.series_total}` : ""}</small></div></div>
+      <div className="batch-name"><span className={`batch-glyph ${hasError ? "error" : ""}`}>{batch.cancelled_at ? "×" : batch.purged_at ? "✓" : batch.paused_at ? "Ⅱ" : "↗"}</span><div><strong>{batch.name}</strong><small>{batch.photo_count || 0} photo{batch.photo_count === 1 ? "" : "s"} · {batch.raw_count || 0} RAW · {batch.video_count || 0} video{batch.video_count === 1 ? "" : "s"} · <b>{status}</b>{batch.series_total ? ` · Part ${batch.series_index}/${batch.series_total}` : ""}</small></div></div>
       <div className="progress-cell">
         <div className="progress-line">
           <b>TX</b>
@@ -1628,14 +1628,14 @@ function BatchRow({ batch, detailed = false, onClick }: { batch: Batch; detailed
           <span>{transferPercent.toFixed(1)}%</span>
         </div>
         <div className="progress-line">
-          <b>FLOW</b>
+          <b>Flow</b>
           <div className="progress-meter" aria-label={`${progress.percent}% workflow progress`}>
             {progress.segments.map((segment) => <i key={segment.kind} className={segment.kind} style={{ width: `${(segment.count / progress.total) * 100}%` }} title={`${segment.count} ${label(segment.kind)}`} />)}
           </div>
           <span>{progress.percent.toFixed(1)}%</span>
         </div>
         <div className="progress-line">
-          <b>SCAN</b>
+          <b>Scan</b>
           <div className="media-scan-meter" aria-label={`${mediaScan.percent}% scanned`}>
             <i style={{ width: `${mediaScan.percent}%` }} />
           </div>
@@ -1777,7 +1777,7 @@ function BatchDrawer({ batch, close, reload, removed, retriggered, report }: { b
 function BatchItemRow({ item }: { item: BatchItem }) {
   const transferred = Math.min(item.size, item.transfer_bytes || 0);
   const transferPercent = item.size ? Math.round((transferred / item.size) * 1000) / 10 : 0;
-  return <div className="item-row"><span className={`state-dot ${item.state}`} /><div><strong title={item.path}>{shortPath(item.path)}</strong><small><b className={`kind ${item.media_kind}`}>{item.media_kind}</b> · {bytes(item.size)} · {item.sha256.slice(0, 12)}…</small>{item.state === "transferring" && <div className="item-transfer"><i style={{ width: `${transferPercent}%` }} /><span>{bytes(transferred)} / {bytes(item.size)} · {transferPercent.toFixed(1)}%</span></div>}{item.state === "staged_on_pixel" && <div className="item-scan"><i /><span>MediaStore scan in progress</span></div>}{item.error_detail && <span className="item-error"><em>{item.error_detail}</em><CopyButton text={item.error_detail} /></span>}</div><span className={`state ${item.state}`}>{item.state === "staged_on_pixel" ? "Scanning media" : label(item.state)}</span></div>;
+  return <div className="item-row"><span className={`state-dot ${item.state}`} /><div><strong title={item.path}>{shortPath(item.path)}</strong><small><b className={`kind ${item.media_kind}`}>{label(item.media_kind)}</b> · {bytes(item.size)} · {item.sha256.slice(0, 12)}…</small>{item.state === "transferring" && <div className="item-transfer"><i style={{ width: `${transferPercent}%` }} /><span>{bytes(transferred)} / {bytes(item.size)} · {transferPercent.toFixed(1)}%</span></div>}{item.state === "staged_on_pixel" && <div className="item-scan"><i /><span>MediaStore scan in progress</span></div>}{item.error_detail && <span className="item-error"><em>{item.error_detail}</em><CopyButton text={item.error_detail} /></span>}</div><span className={`state ${item.state}`}>{item.state === "staged_on_pixel" ? "Scanning media" : label(item.state)}</span></div>;
 }
 
 function Sources({ report }: { report: (message: string, type?: Notice["type"]) => void }) {
@@ -2001,10 +2001,10 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
   }
   return (
     <>
-      <div className="page-heading"><div><div className="page-kicker">MEDIA SOURCES</div><h1>Sources <span>& imports</span></h1><p>Browse folders on the server, or upload media from this browser client.</p></div><button className="primary" onClick={() => fileInput.current?.click()}><Icons.upload /> Upload media</button><input ref={fileInput} hidden type="file" accept="image/*,video/*,.dng,.cr2,.cr3,.nef,.nrw,.arw,.srf,.sr2,.raf,.orf,.rw2,.pef,.x3f,.3fr,.erf,.mef,.mos,.mrw,.raw,.rwl,.iiq" multiple onChange={(event) => { const uploads = [...(event.target.files || [])]; void act(async () => { for (const file of uploads) await api.upload(file); }, `${uploads.length} original${uploads.length === 1 ? "" : "s"} imported`); event.target.value = ""; }} /></div>
+      <div className="page-heading"><div><div className="page-kicker">Media Sources</div><h1>Sources <span>& imports</span></h1><p>Browse folders on the server, or upload media from this browser client.</p></div><button className="primary" onClick={() => fileInput.current?.click()}><Icons.upload /> Upload media</button><input ref={fileInput} hidden type="file" accept="image/*,video/*,.dng,.cr2,.cr3,.nef,.nrw,.arw,.srf,.sr2,.raf,.orf,.rw2,.pef,.x3f,.3fr,.erf,.mef,.mos,.mrw,.raw,.rwl,.iiq" multiple onChange={(event) => { const uploads = [...(event.target.files || [])]; void act(async () => { for (const file of uploads) await api.upload(file); }, `${uploads.length} original${uploads.length === 1 ? "" : "s"} imported`); event.target.value = ""; }} /></div>
       <div className="source-grid">
         <section className="panel">
-          <div className="panel-head"><div><span className="panel-kicker">ALLOWLISTED ROOTS</span><h2>Host & network folders</h2></div></div>
+          <div className="panel-head"><div><span className="panel-kicker">Allowlisted Roots</span><h2>Host & network folders</h2></div></div>
           <div className="root-list">
             {roots.map((root) => {
               const progress = scanProgress[root.id];
@@ -2020,7 +2020,7 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
                   {root.issue && <small className="root-issue"><Icons.warning /> <span>{root.issue}</span></small>}
                 </div>
                 <span className={`availability ${root.available ? "" : "bad"}`}>
-                  {root.available ? "AVAILABLE" : root.issue_code === "permission_denied" ? "ACCESS BLOCKED" : "OFFLINE"}
+                  {root.available ? "Available" : root.issue_code === "permission_denied" ? "Access Blocked" : "Offline"}
                 </span>
                 <div className="root-scan-control">
                   <div className="scan-actions">
@@ -2076,7 +2076,7 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
           </form>
         </section>
         <section className="panel files-panel">
-          <div className="panel-head file-panel-head"><div><span className="panel-kicker">DISCOVERED / NOT IN FLIGHT</span><h2>Ready for a batch</h2></div><span className="selection-count">{selected.size.toLocaleString()} selected · {bytes(selectedBytes)}</span></div>
+          <div className="panel-head file-panel-head"><div><span className="panel-kicker">Discovered / Not In Flight</span><h2>Ready for a batch</h2></div><span className="selection-count">{selected.size.toLocaleString()} selected · {bytes(selectedBytes)}</span></div>
           <div className="batch-source-picker">
             <div className="batch-source-heading">
               <div><strong>Batch sources</strong><small>Choose which roots are eligible for this batch. Files in active batches are excluded.</small></div>
@@ -2130,13 +2130,13 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
             </span>
           </div>
           <div className="file-list">
-            {renderedFiles.map((file) => <label className="file-row" key={file.id}><input type="checkbox" checked={selected.has(file.id)} onChange={() => setSelected((previous) => { const next = new Set(previous); next.has(file.id) ? next.delete(file.id) : next.add(file.id); return next; })} /><span className={`file-type ${isRaw(file) ? "raw" : file.media_kind}`}>{isRaw(file) ? "RAW" : file.media_kind === "photo" ? "PHOTO" : "VIDEO"}</span><div><strong title={file.path}>{shortPath(file.path)}</strong><small>{file.root_name} · {file.extension.slice(1).toUpperCase()} · {bytes(file.size)}{file.duplicate_content ? " · Duplicate content" : ""}{file.previously_purged ? " · Previously purged" : file.previously_confirmed ? " · Previously confirmed" : file.previous_batch_count ? ` · In ${file.previous_batch_count} prior batch${file.previous_batch_count === 1 ? "" : "es"}` : ""}</small></div></label>)}
+            {renderedFiles.map((file) => <label className="file-row" key={file.id}><input type="checkbox" checked={selected.has(file.id)} onChange={() => setSelected((previous) => { const next = new Set(previous); next.has(file.id) ? next.delete(file.id) : next.add(file.id); return next; })} /><span className={`file-type ${isRaw(file) ? "raw" : file.media_kind}`}>{isRaw(file) ? "RAW" : file.media_kind === "photo" ? "Photo" : "Video"}</span><div><strong title={file.path}>{shortPath(file.path)}</strong><small>{file.root_name} · {file.extension.slice(1).toUpperCase()} · {bytes(file.size)}{file.duplicate_content ? " · Duplicate content" : ""}{file.previously_purged ? " · Previously purged" : file.previously_confirmed ? " · Previously confirmed" : file.previous_batch_count ? ` · In ${file.previous_batch_count} prior batch${file.previous_batch_count === 1 ? "" : "es"}` : ""}</small></div></label>)}
             {remainingVisibleFiles > 0 && <div className="file-list-more"><span>Showing {renderedFiles.length.toLocaleString()} of {visibleFiles.length.toLocaleString()}</span><button type="button" className="secondary small" onClick={() => setVisibleFileLimit((current) => current + sourceFileRenderChunk)}>Show next {Math.min(sourceFileRenderChunk, remainingVisibleFiles).toLocaleString()}</button></div>}
             {!visibleFiles.length && <Empty icon="○" title={`No ${mediaFilter === "all" ? "media" : `${mediaFilter}s`} available`} text={includedSourceCount ? "Scan an included source or upload media to begin." : "Choose at least one batch source above."} />}
           </div>
           {(planning || batchPlan || planError) && <section className={`batch-plan ${planError ? "error" : ""}`}>
             <div className="batch-plan-head">
-              <div><span className="panel-kicker">PREFLIGHT</span><strong>{planning ? "Calculating batch plan…" : planError ? "Plan needs attention" : `${batchPlan?.batch_count} batch part${batchPlan?.batch_count === 1 ? "" : "s"} planned`}</strong></div>
+              <div><span className="panel-kicker">Preflight</span><strong>{planning ? "Calculating batch plan…" : planError ? "Plan needs attention" : `${batchPlan?.batch_count} batch part${batchPlan?.batch_count === 1 ? "" : "s"} planned`}</strong></div>
               {batchPlan?.estimated_seconds != null && <span>Estimated {duration(batchPlan.estimated_seconds)}</span>}
             </div>
             {planError && <p>{planError}</p>}
@@ -2195,14 +2195,14 @@ function Audit() {
     void load();
   }, [load]);
   return <>
-    <div className="page-heading"><div><div className="page-kicker">APPEND-ONLY HISTORY</div><h1>Audit <span>log</span></h1><p>Operator actions and detailed structured diagnostics.</p></div><button className="secondary" disabled={loading} onClick={() => void load()}><Icons.refresh /> {loading ? "Refreshing…" : "Refresh logs"}</button></div>
+    <div className="page-heading"><div><div className="page-kicker">Append-Only History</div><h1>Audit <span>log</span></h1><p>Operator actions and detailed structured diagnostics.</p></div><button className="secondary" disabled={loading} onClick={() => void load()}><Icons.refresh /> {loading ? "Refreshing…" : "Refresh logs"}</button></div>
     <section className="panel audit-list">
-      <div className="panel-head"><div><span className="panel-kicker">OPERATOR ACTIONS</span><h2>Safety audit</h2></div></div>
+      <div className="panel-head"><div><span className="panel-kicker">Operator Actions</span><h2>Safety audit</h2></div></div>
       {entries.map((entry) => <div className="audit-row" key={entry.id}><span className="audit-id">#{entry.id}</span><span className="audit-symbol">·</span><div><strong>{label(entry.action.replaceAll(".", "_"))}</strong><small>{entry.username || "System"} · {entry.target_type}{entry.target_id ? ` / ${entry.target_id.slice(0, 12)}` : ""}</small></div><time>{dateTime(entry.created_at)}</time></div>)}
       {!entries.length && <Empty icon="≡" title="No audit events yet" text="Safety-sensitive activity will appear here." />}
     </section>
     <section className="panel audit-list system-log">
-      <div className="panel-head"><div><span className="panel-kicker">SERVICE OUTPUT</span><h2>Operational log</h2></div></div>
+      <div className="panel-head"><div><span className="panel-kicker">Service Output</span><h2>Operational log</h2></div></div>
       {logs.map((entry, index) => <div className="audit-row log-row" key={`${entry.timestamp}-${index}`}><span className={`log-level ${entry.level.toLowerCase()}`}>{entry.level}</span><span className="audit-symbol">·</span><div><strong>{entry.message}</strong><small>{entry.logger}</small>{entry.context && <pre className="log-context">{JSON.stringify(entry.context, null, 2)}</pre>}{entry.exception && <pre>{entry.exception}</pre>}</div><time>{dateTime(entry.timestamp)}</time></div>)}
       {!logs.length && <Empty icon="~" title="No service messages" text="Runtime diagnostics will appear here." />}
     </section>
@@ -2245,7 +2245,7 @@ function AdbShellConsole({ report }: { report: (message: string, type?: Notice["
     ? [result.stdout, result.stderr && `STDERR:\n${result.stderr}`].filter(Boolean).join("\n")
     : "";
   return <section className="panel setting-card wide-card adb-shell-console">
-    <span className="panel-kicker">ADVANCED DEVICE CONSOLE</span>
+    <span className="panel-kicker">Advanced Device Console</span>
     <h2>ADB shell</h2>
     <p>Run a command inside Android using the currently selected USB or network ADB connection. Commands time out after 30 seconds and are recorded in the audit log.</p>
     <label>Android shell command<textarea rows={3} spellCheck={false} value={command} onChange={(event) => setCommand(event.target.value)} onKeyDown={(event) => {
@@ -2259,7 +2259,7 @@ function AdbShellConsole({ report }: { report: (message: string, type?: Notice["
       <button type="button" className="primary small" disabled={running || !command.trim()} onClick={() => void execute()}>{running ? "Running…" : "Run command"}</button>
     </div>
     {result && <div className={`adb-shell-result ${result.return_code ? "failed" : "complete"}`}>
-      <div><strong>Exit code {result.return_code}</strong>{result.output_truncated && <span>OUTPUT TRUNCATED</span>}<CopyButton text={combinedOutput || "(no output)"} label="Copy output" /></div>
+      <div><strong>Exit code {result.return_code}</strong>{result.output_truncated && <span>Output Truncated</span>}<CopyButton text={combinedOutput || "(no output)"} label="Copy output" /></div>
       <pre>{combinedOutput || "(command completed with no output)"}</pre>
     </div>}
   </section>;
@@ -2401,10 +2401,10 @@ function Settings({ report, advanced, appBuild }: { report: (message: string, ty
   }
   return <>
     <form className="settings-form" onSubmit={save}>
-      <div className="page-heading"><div><div className="page-kicker">APPLIANCE CONFIGURATION</div><h1>Safety <span>& settings</span></h1><p>Change runtime controls here; each save is recorded in the audit log.</p></div><div className="page-heading-actions">{appBuild && <span className="app-version" title={appBuild.revision ? `TheDoPixel Git revision ${appBuild.revision}` : `TheDoPixel package ${appBuild.version}`}>{appBuild.revision ? `Build ${appBuild.revision}` : `Package ${appBuild.version}`}</span>}<button type="button" className="secondary" disabled={updatingApp} onClick={() => void updateApp()}>{updatingApp ? "Checking…" : "Pull app updates"}</button><button className="primary" disabled={saving}>{saving ? "Saving…" : "Save settings"}<span>→</span></button></div></div>
+      <div className="page-heading"><div><div className="page-kicker">Appliance Configuration</div><h1>Safety <span>& settings</span></h1><p>Change runtime controls here; each save is recorded in the audit log.</p></div><div className="page-heading-actions">{appBuild && <span className="app-version" title={appBuild.revision ? `TheDoPixel Git revision ${appBuild.revision}` : `TheDoPixel package ${appBuild.version}`}>{appBuild.revision ? `Build ${appBuild.revision}` : `Package ${appBuild.version}`}</span>}<button type="button" className="secondary" disabled={updatingApp} onClick={() => void updateApp()}>{updatingApp ? "Checking…" : "Pull app updates"}</button><button className="primary" disabled={saving}>{saving ? "Saving…" : "Save settings"}<span>→</span></button></div></div>
       <div className="settings-grid">
         <section className="panel setting-card editable-card">
-          <span className="panel-kicker">PIXEL TARGET</span>
+          <span className="panel-kicker">Pixel Target</span>
           <h2>How TheDoPixel connects</h2>
           <label>Connection method
             <select value={form.connection_mode} onChange={(event) => update("connection_mode", event.target.value as "network" | "usb" | "ftp")}>
@@ -2458,9 +2458,9 @@ function Settings({ report, advanced, appBuild }: { report: (message: string, ty
             </div>}
           </div>
         </section>
-        <section className="panel setting-card editable-card"><span className="panel-kicker">STORAGE PATHS</span><h2>Pixel and source locations</h2><label>Folder within selected Pixel storage<input value={form.destination_root} onChange={(event) => update("destination_root", event.target.value)} /></label><small className="field-hint">Keep this beneath <code>/sdcard</code>. The storage-medium selector changes what Android mounts at <code>/sdcard</code>, so this folder path does not need to change when switching between phone storage and an adopted drive.</small><div className="storage-buffer-control"><ByteSlider label="Pixel free-space buffer" value={form.reserve_bytes} minimum={0} maximum={form.pixel_internal_storage_bytes || Math.max(1, form.reserve_bytes)} disabled={!form.pixel_internal_storage_bytes} onChange={(value) => update("reserve_bytes", value)} /><small className="field-hint">{form.pixel_internal_storage_bytes ? <>Transfers pause before available Pixel storage falls below this buffer. Maximum: {bytes(form.pixel_internal_storage_bytes)} measured internal storage. The default is 10 GiB.</> : <>Connect and refresh the Pixel to measure internal storage before adjusting this buffer.</>}</small></div><label>TheDoPixel import root<div className="path-picker"><input value={form.import_root || ""} onChange={(event) => update("import_root", event.target.value)} placeholder="Absolute local or network path for browser imports" /><button type="button" className="secondary small" onClick={() => setServerBrowserOpen(true)}>Browse server…</button></div></label><small className="field-hint">This is a folder visible to the Pixel Relay host. Files selected with Upload media come from the browser client and are copied here.</small></section>
-        {advanced && <section className="panel setting-card editable-card"><span className="panel-kicker">BATCH GUARDRAILS</span><h2>Transfer limits</h2><div className="editable-grid"><NumericSlider label="Maximum files per batch" value={form.max_batch_files} min={1} max={100000} step={1} format={(value) => value.toLocaleString()} onChange={(value) => update("max_batch_files", value)} /><ByteSlider label="Maximum bytes" value={form.max_batch_bytes} minimum={1} onChange={(value) => update("max_batch_bytes", value)} /></div><small className="field-hint">Pixel Relay also considers current Pixel free space and the safety reserve. Oversized selections are balanced into sequential parts. Once a part is fully staged, the next part can start without Google Photos confirmation if its whole payload fits; otherwise it waits for space. Files from different source folders remain separate batches.</small></section>}
-        {advanced && <section className="panel setting-card editable-card"><span className="panel-kicker">THERMAL SAFETY</span><h2>Temperature thresholds</h2><div className="editable-grid"><NumericSlider label="Pause at" value={form.pause_temperature_c} min={30} max={80} step={0.1} format={(value) => `${value.toFixed(1)} °C`} onChange={(value) => update("pause_temperature_c", value)} /><NumericSlider label="Resume below" value={form.resume_temperature_c} min={20} max={75} step={0.1} format={(value) => `${value.toFixed(1)} °C`} onChange={(value) => update("resume_temperature_c", value)} /></div><small className="field-hint">Resume must remain below the pause threshold.</small></section>}
+        <section className="panel setting-card editable-card"><span className="panel-kicker">Storage Paths</span><h2>Pixel and source locations</h2><label>Folder within selected Pixel storage<input value={form.destination_root} onChange={(event) => update("destination_root", event.target.value)} /></label><small className="field-hint">Keep this beneath <code>/sdcard</code>. The storage-medium selector changes what Android mounts at <code>/sdcard</code>, so this folder path does not need to change when switching between phone storage and an adopted drive.</small><div className="storage-buffer-control"><ByteSlider label="Pixel free-space buffer" value={form.reserve_bytes} minimum={0} maximum={form.pixel_internal_storage_bytes || Math.max(1, form.reserve_bytes)} disabled={!form.pixel_internal_storage_bytes} onChange={(value) => update("reserve_bytes", value)} /><small className="field-hint">{form.pixel_internal_storage_bytes ? <>Transfers pause before available Pixel storage falls below this buffer. Maximum: {bytes(form.pixel_internal_storage_bytes)} measured internal storage. The default is 10 GiB.</> : <>Connect and refresh the Pixel to measure internal storage before adjusting this buffer.</>}</small></div><label>TheDoPixel import root<div className="path-picker"><input value={form.import_root || ""} onChange={(event) => update("import_root", event.target.value)} placeholder="Absolute local or network path for browser imports" /><button type="button" className="secondary small" onClick={() => setServerBrowserOpen(true)}>Browse server…</button></div></label><small className="field-hint">This is a folder visible to the Pixel Relay host. Files selected with Upload media come from the browser client and are copied here.</small></section>
+        {advanced && <section className="panel setting-card editable-card"><span className="panel-kicker">Batch Guardrails</span><h2>Transfer limits</h2><div className="editable-grid"><NumericSlider label="Maximum files per batch" value={form.max_batch_files} min={1} max={100000} step={1} format={(value) => value.toLocaleString()} onChange={(value) => update("max_batch_files", value)} /><ByteSlider label="Maximum bytes" value={form.max_batch_bytes} minimum={1} onChange={(value) => update("max_batch_bytes", value)} /></div><small className="field-hint">Pixel Relay also considers current Pixel free space and the safety reserve. Oversized selections are balanced into sequential parts. Once a part is fully staged, the next part can start without Google Photos confirmation if its whole payload fits; otherwise it waits for space. Files from different source folders remain separate batches.</small></section>}
+        {advanced && <section className="panel setting-card editable-card"><span className="panel-kicker">Thermal Safety</span><h2>Temperature thresholds</h2><div className="editable-grid"><NumericSlider label="Pause at" value={form.pause_temperature_c} min={30} max={80} step={0.1} format={(value) => `${value.toFixed(1)} °C`} onChange={(value) => update("pause_temperature_c", value)} /><NumericSlider label="Resume below" value={form.resume_temperature_c} min={20} max={75} step={0.1} format={(value) => `${value.toFixed(1)} °C`} onChange={(value) => update("resume_temperature_c", value)} /></div><small className="field-hint">Resume must remain below the pause threshold.</small></section>}
         <StorageSelector
           choices={storageOptions}
           value={form.expected_primary_uuid}
@@ -2840,7 +2840,7 @@ function StorageSelector({
   return <section className="panel setting-card wide-card editable-card storage-selector">
     <div className="storage-selector-head">
       <div>
-        <span className="panel-kicker">PIXEL STORAGE TARGET</span>
+        <span className="panel-kicker">Pixel Storage Target</span>
         <h2>Select Android primary storage</h2>
       </div>
       <button type="button" className="secondary small" disabled={refreshing} onClick={refresh}><Icons.refresh className={refreshing ? "spin" : ""} /> {refreshing ? "Refreshing…" : "Refresh list"}</button>
@@ -2908,9 +2908,9 @@ function StorageSelector({
             : "Capacity available only for the current primary";
           return <label key={option.id} className={`storage-choice ${checked ? "selected" : ""} ${!option.selectable ? "unavailable" : ""}`}>
             <input type="radio" name="pixel-storage-uuid" value={option.uuid} checked={checked} disabled={!option.selectable || switchingPrimary || adopting} onChange={() => void choosePrimaryStorage(option.uuid)} />
-            <span className={`storage-choice-icon ${option.kind}`}>{option.kind === "internal" ? "PHONE" : option.kind === "adopted" ? "PRIVATE" : option.kind === "portable" ? "USB" : "MISSING"}</span>
+            <span className={`storage-choice-icon ${option.kind}`}>{option.kind === "internal" ? "Phone" : option.kind === "adopted" ? "Private" : option.kind === "portable" ? "USB" : "Missing"}</span>
             <span className="storage-choice-body">
-              <span className="storage-choice-title"><strong>{option.label}</strong>{option.current && <b className="choice-badge current">ACTIVE ON PIXEL</b>}{option.configured && <b className="choice-badge configured">RELAY LOCK</b>}<b className={`choice-badge state ${option.state === "mounted" ? "mounted" : ""}`}>{option.state.toUpperCase()}</b></span>
+              <span className="storage-choice-title"><strong>{option.label}</strong>{option.current && <b className="choice-badge current">Active On Pixel</b>}{option.configured && <b className="choice-badge configured">Relay Lock</b>}<b className={`choice-badge state ${option.state === "mounted" ? "mounted" : ""}`}>{label(option.state)}</b></span>
               <small>{option.description}</small>
               <code>{option.uuid || "No UUID · Android internal/default"}</code>
               <em>{capacity}{option.volume_ids.length ? ` · ${option.volume_ids.join(", ")}` : ""}</em>
@@ -2921,7 +2921,7 @@ function StorageSelector({
       <small className="field-hint">Portable volumes are shown for diagnosis but cannot be selected. Adopted private storage must be mounted, and its UUID must be Android’s current primary before transfers can run.</small>
       <div className="storage-observation"><span>Android primary</span><code>{choices.current_primary_uuid || "Internal / no UUID"}</code><span>Detected disks</span><code>{choices.disks.length ? choices.disks.join(", ") : "None reported"}</code><span>Observed</span><code>{relativeTime(choices.observed_at)}</code></div>
       <div className="adoption-section">
-        <div className="adoption-section-head"><div><span className="panel-kicker">PHYSICAL MEDIA</span><h3>USB and removable storage</h3></div><small>{choices.details_supported ? "Android media details available" : "Limited Android details"}</small></div>
+        <div className="adoption-section-head"><div><span className="panel-kicker">Physical Media</span><h3>USB and removable storage</h3></div><small>{choices.details_supported ? "Android media details available" : "Limited Android details"}</small></div>
         {choices.media_error && <div className="storage-selector-notice"><Icons.warning /><span>{choices.media_error}</span></div>}
         <div className="storage-media-list">
           {choices.media.map((medium) => {
@@ -2939,9 +2939,9 @@ function StorageSelector({
             const unmounting = unmountingDiskId === medium.disk_id;
             return <div className="storage-medium" key={medium.disk_id}>
             <div className="storage-medium-head">
-              <span className={`storage-medium-icon ${medium.usb ? "usb" : medium.sd ? "sd" : ""}`}>{medium.usb ? "USB" : medium.sd ? "SD" : "DISK"}</span>
+              <span className={`storage-medium-icon ${medium.usb ? "usb" : medium.sd ? "sd" : ""}`}>{medium.usb ? "USB" : medium.sd ? "SD" : "Disk"}</span>
               <div><strong>{medium.label || (medium.usb ? "USB storage medium" : medium.sd ? "SD storage medium" : "Removable storage medium")}</strong><code>{medium.disk_id}</code></div>
-              <b className={`choice-badge ${medium.adoptable ? "mounted" : ""}`}>{medium.adoptable ? "ADOPTABLE" : "PORTABLE"}</b>
+              <b className={`choice-badge ${medium.adoptable ? "mounted" : ""}`}>{medium.adoptable ? "Adoptable" : "Portable"}</b>
             </div>
             <div className="storage-medium-facts">
               <span><small>Capacity</small><b>{bytes(medium.size_bytes)}</b></span>
@@ -2954,7 +2954,7 @@ function StorageSelector({
               <code>{backsSdcard ? "/sdcard (Android primary storage)" : mountPoints.length ? mountPoints.join(" · ") : "Not mounted or not reported by Android"}</code>
             </div>
             {medium.volumes.length > 0 && <div className="medium-volume-list">
-              {medium.volumes.map((volume) => <div key={volume.volume_id}><code>{volume.volume_id}</code><span>{(volume.volume_type || "unknown").toUpperCase()} · {(volume.state || "unknown").toUpperCase()}</span><span>{volume.fs_label || "No label"} · {volume.fs_type || "unknown FS"}</span><code>{volume.fs_uuid || "No UUID"}</code>{volume.path && <code className="volume-mount">Mounted at {volume.path}</code>}</div>)}
+              {medium.volumes.map((volume) => <div key={volume.volume_id}><code>{volume.volume_id}</code><span>{label(volume.volume_type || "unknown")} · {label(volume.state || "unknown")}</span><span>{volume.fs_label || "No label"} · {volume.fs_type || "unknown FS"}</span><code>{volume.fs_uuid || "No UUID"}</code>{volume.path && <code className="volume-mount">Mounted at {volume.path}</code>}</div>)}
             </div>}
             <div className="storage-medium-path"><span>Android path</span><code>{medium.sys_path || "Not reported"}</code></div>
             {incompleteAdoption && <div className="storage-selector-notice"><Icons.warning /><span>Android reports an incomplete adopted partition with no filesystem UUID. Reset or reformat this drive as portable storage, reconnect it, and refresh before adopting again.</span></div>}
@@ -2981,7 +2981,7 @@ function StorageSelector({
     {adoptionMedium && <div className="adoption-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && closeAdoption()}>
       <section className="adoption-dialog" role="dialog" aria-modal="true" aria-labelledby="adoption-title">
         <button type="button" className="drawer-close" aria-label="Close adoption dialog" disabled={submittingAdoption} onClick={() => closeAdoption()}><Icons.close /></button>
-        <span className="panel-kicker">DESTRUCTIVE AND IRREVERSIBLE</span>
+        <span className="panel-kicker">Destructive And Irreversible</span>
         <h2 id="adoption-title">Adopt <span className="preserve-case">{adoptionMedium.label || adoptionMedium.disk_id}</span>?</h2>
         <div className="adoption-warning"><Icons.warning /><div><strong>Every file and partition on this medium will be erased.</strong><small>Android will repartition and encrypt it for this Pixel. Other computers will no longer be able to mount it, and disconnecting adopted USB storage can cause corruption.</small></div></div>
         <dl>
@@ -3125,7 +3125,7 @@ function ServerDirectoryBrowser({
     <div className="drawer-backdrop directory-browser-backdrop" onMouseDown={(event) => event.target === event.currentTarget && close()}>
       <section className="directory-browser" role="dialog" aria-modal="true" aria-label={title}>
         <div className="directory-browser-head">
-          <div><span className="page-kicker">SERVER FILESYSTEM</span><h2>{title}</h2></div>
+          <div><span className="page-kicker">Server Filesystem</span><h2>{title}</h2></div>
           <button type="button" className="drawer-close" aria-label="Close server browser" onClick={close}><Icons.close /></button>
         </div>
         <p>Browse folders and drives visible to the Pixel Relay service on this host.</p>
@@ -3225,7 +3225,7 @@ function PixelStorageManager({ report }: { report: (message: string, type?: Noti
     storage?.storage_free_bytes
   );
   return <section className="panel setting-card wide-card storage-manager">
-    <div className="storage-manager-head"><div><span className="panel-kicker">PIXEL STORAGE MANAGER</span><h2>TheDoPixel files</h2></div><button type="button" className="secondary small" disabled={loading} onClick={() => void load()}><Icons.refresh /> Refresh</button></div>
+    <div className="storage-manager-head"><div><span className="panel-kicker">Pixel Storage Manager</span><h2>TheDoPixel files</h2></div><button type="button" className="secondary small" disabled={loading} onClick={() => void load()}><Icons.refresh /> Refresh</button></div>
     {loading && !storage ? <SectionLoader /> : storage ? <>
       <p><code>{storage.destination_root}</code> · {storage.connection_mode.toUpperCase()}</p>
       <div className="target-capacity">
