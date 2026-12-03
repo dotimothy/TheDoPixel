@@ -1034,9 +1034,12 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
         </button>
       </header>
       <section className="panel home-fit-device" aria-label="Pixel status">
-        <div>
-          <span className={`status-pill ${device.state === "device" ? "good" : "bad"}`}>{device.state === "device" ? "Online" : label(device.state)}</span>
-          <h2 className="preserve-case">{device.model || "Google Pixel"}</h2>
+        <div className="home-fit-device-id">
+          <span className="home-fit-device-icon"><Icons.phone aria-hidden="true" /></span>
+          <div>
+            <span className={`status-pill ${device.state === "device" ? "good" : "bad"}`}>{device.state === "device" ? "Online" : label(device.state)}</span>
+            <h2 className="preserve-case">{device.model || "Google Pixel"}</h2>
+          </div>
         </div>
         <div className="home-fit-readings">
           <span>Battery <b>{device.battery_level == null ? "—" : `${device.battery_level}%`}</b></span>
@@ -1061,10 +1064,10 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
         <QueueControl queue={queue} activeBatch={activeBatch} refresh={refresh} report={report} />
       </div>
       <div className="home-fit-actions" role="group" aria-label="Home actions">
-        <button type="button" className="secondary small" aria-haspopup="dialog" onClick={() => openDeviceDetails()}>Device Details</button>
-        <button type="button" className="secondary small" aria-haspopup="dialog" onClick={() => openDeviceDetails(true)}>Pixel Network</button>
-        <a className="secondary small" href="https://photos.google.com/" target="_blank" rel="noreferrer" aria-label="Open Google Photos">Google Photos</a>
-        <button type="button" className="secondary small" aria-haspopup="dialog" onClick={() => queueDialog.current?.showModal()}>Up Next ({batches.length})</button>
+        <button type="button" className="secondary" aria-haspopup="dialog" onClick={() => openDeviceDetails()}><Icons.phone aria-hidden="true" /> <span>Device Details</span></button>
+        <button type="button" className="secondary" aria-haspopup="dialog" onClick={() => openDeviceDetails(true)}><Icons.network aria-hidden="true" /> <span>Pixel Network</span></button>
+        <a className="secondary home-fit-photos-link" href="https://photos.google.com/" target="_blank" rel="noreferrer" aria-label="Open Google Photos"><Icons.photosBrand aria-hidden="true" /> <span>Google Photos</span></a>
+        <button type="button" className="secondary" aria-haspopup="dialog" onClick={() => queueDialog.current?.showModal()}><Icons.batches aria-hidden="true" /> <span>Up Next ({batches.length})</span></button>
       </div>
 
       <dialog ref={deviceDialog} className="home-fit-dialog" aria-labelledby="home-device-details-title">

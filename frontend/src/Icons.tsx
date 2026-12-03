@@ -47,6 +47,14 @@ export const Icons = {
   photos: (props: IconProps) => (
     <Icon {...props}><path d="M12 11V3a4 4 0 0 1 0 8zM13 12h8a4 4 0 0 1-8 0zM12 13v8a4 4 0 0 1 0-8zM11 12H3a4 4 0 0 1 8 0z" /></Icon>
   ),
+  photosBrand: (props: IconProps) => (
+    <svg viewBox="0 0 24 24" {...props}>
+      <path fill="#EA4335" d="M12 0a6 6 0 0 1 0 12Z" />
+      <path fill="#4285F4" d="M24 12a6 6 0 0 1-12 0Z" />
+      <path fill="#34A853" d="M12 24a6 6 0 0 1 0-12Z" />
+      <path fill="#FBBC04" d="M0 12a6 6 0 0 1 12 0Z" />
+    </svg>
+  ),
   refresh: (props: IconProps) => (
     <Icon {...props}><path d="M20 7v5h-5M4 17v-5h5" /><path d="M18.3 9A7 7 0 0 0 6 6.5L4 9M5.7 15A7 7 0 0 0 18 17.5l2-2.5" /></Icon>
   ),
