@@ -2513,7 +2513,14 @@ function Settings({ report, advanced, appBuild }: { report: (message: string, ty
   }
   return <>
     <form className="settings-form" onSubmit={save}>
-      <div className="page-heading"><div><div className="page-kicker">Appliance Configuration</div><h1>Safety <span>& settings</span></h1><p>Change runtime controls here; each save is recorded in the audit log.</p></div><div className="page-heading-actions">{appBuild && <span className="app-version" title={appBuild.revision ? `TheDoPixel Git revision ${appBuild.revision}` : `TheDoPixel package ${appBuild.version}`}>{appBuild.revision ? `Build ${appBuild.revision}` : `Package ${appBuild.version}`}</span>}<button type="button" className="secondary" disabled={updatingApp} onClick={() => void updateApp()}>{updatingApp ? "Checking…" : "Pull app updates"}</button><button className="primary" disabled={saving}>{saving ? "Saving…" : "Save settings"}<span>→</span></button></div></div>
+      <header className="settings-header">
+        <h1>Settings</h1>
+        <div className="settings-actions">
+          {appBuild && <span className="app-version" title={appBuild.revision ? `TheDoPixel Git revision ${appBuild.revision}` : `TheDoPixel package ${appBuild.version}`}>{appBuild.revision ? `Build ${appBuild.revision}` : `Package ${appBuild.version}`}</span>}
+          <button type="button" className="secondary small" disabled={updatingApp} onClick={() => void updateApp()}>{updatingApp ? "Checking…" : "Pull App Updates"}</button>
+          <button type="submit" className="primary small" disabled={saving}>{saving ? "Saving…" : "Save Settings"}</button>
+        </div>
+      </header>
       <div className="settings-grid">
         <section className="panel setting-card editable-card">
           <span className="panel-kicker">Pixel Target</span>
@@ -2559,20 +2566,20 @@ function Settings({ report, advanced, appBuild }: { report: (message: string, ty
             </div>
           </div>}
           <small className="field-hint">{form.connection_mode === "ftp" ? "FTP handles file copies while network ADB remains connected for storage detection, telemetry, MediaStore scans, checks, and device controls." : form.connection_mode === "network" ? "Use Enable ADB over IP in Overview → Pixel Network to configure and verify this automatically." : "USB is the default and works even when Ethernet routing is unavailable."}</small>
-          <div className="connection-speed-test">
-            <div><strong>ADB transfer speed</strong><small>Uploads and verifies a disposable 32 MiB non-media file over the saved {settings.connection_mode === "usb" ? "USB ADB" : "network ADB"} control connection, then removes it.</small></div>
-            <button type="button" className="secondary small" disabled={speedTesting} onClick={() => void runAdbSpeedTest()}>{speedTesting ? "Testing…" : "Run speed test"}</button>
-            {speedTest && <div className="speed-test-result">
-              <span><small>Throughput</small><b>{bytes(speedTest.bytes_per_second)}/s</b></span>
-              <span><small>Equivalent bit rate</small><b>{speedTest.megabits_per_second.toFixed(1)} Mbps</b></span>
-              <span><small>Test payload</small><b>{bytes(speedTest.size_bytes)} in {speedTest.duration_seconds.toFixed(2)}s</b></span>
-              <span><small>Integrity</small><b>{speedTest.checksum_verified && speedTest.temporary_files_removed ? "Verified · cleaned" : "Needs attention"}</b></span>
-            </div>}
-          </div>
+          <details className="settings-speed-test">
+            <summary>ADB Transfer Speed</summary>
+            <div className="connection-speed-test">
+              <div><strong>ADB transfer speed</strong><small>Uploads and verifies a disposable 32 MiB non-media file over the saved {settings.connection_mode === "usb" ? "USB ADB" : "network ADB"} control connection, then removes it.</small></div>
+              <button type="button" className="secondary small" disabled={speedTesting} onClick={() => void runAdbSpeedTest()}>{speedTesting ? "Testing…" : "Run speed test"}</button>
+              {speedTest && <div className="speed-test-result">
+                <span><small>Pixel downlink</small><b>{speedTest.megabits_per_second.toFixed(1)} Mbps</b></span>
+                <span><small>Pixel uplink</small><b>{speedTest.pixel_uplink_megabits_per_second.toFixed(1)} Mbps</b></span>
+                <span><small>Test payload</small><b>{bytes(speedTest.size_bytes)} in {speedTest.duration_seconds.toFixed(2)}s</b></span>
+                <span><small>Integrity</small><b>{speedTest.checksum_verified && speedTest.temporary_files_removed ? "Verified · cleaned" : "Needs attention"}</b></span>
+              </div>}
+            </div>
+          </details>
         </section>
-        <section className="panel setting-card editable-card"><span className="panel-kicker">Storage Paths</span><h2>Pixel and source locations</h2><label>Folder within selected Pixel storage<input value={form.destination_root} onChange={(event) => update("destination_root", event.target.value)} /></label><small className="field-hint">Keep this beneath <code>/sdcard</code>. The storage-medium selector changes what Android mounts at <code>/sdcard</code>, so this folder path does not need to change when switching between phone storage and an adopted drive.</small><div className="storage-buffer-control"><ByteSlider label="Pixel free-space buffer" value={form.reserve_bytes} minimum={0} maximum={form.pixel_internal_storage_bytes || Math.max(1, form.reserve_bytes)} disabled={!form.pixel_internal_storage_bytes} onChange={(value) => update("reserve_bytes", value)} /><small className="field-hint">{form.pixel_internal_storage_bytes ? <>Transfers pause before available Pixel storage falls below this buffer. Maximum: {bytes(form.pixel_internal_storage_bytes)} measured internal storage. The default is 10 GiB.</> : <>Connect and refresh the Pixel to measure internal storage before adjusting this buffer.</>}</small></div><label>TheDoPixel import root<div className="path-picker"><input value={form.import_root || ""} onChange={(event) => update("import_root", event.target.value)} placeholder="Absolute local or network path for browser imports" /><button type="button" className="secondary small" onClick={() => setServerBrowserOpen(true)}>Browse server…</button></div></label><small className="field-hint">This is a folder visible to the Pixel Relay host. Files selected with Upload media come from the browser client and are copied here.</small></section>
-        {advanced && <section className="panel setting-card editable-card"><span className="panel-kicker">Batch Guardrails</span><h2>Transfer limits</h2><div className="editable-grid"><NumericSlider label="Maximum files per batch" value={form.max_batch_files} min={1} max={100000} step={1} format={(value) => value.toLocaleString()} onChange={(value) => update("max_batch_files", value)} /><ByteSlider label="Maximum bytes" value={form.max_batch_bytes} minimum={1} onChange={(value) => update("max_batch_bytes", value)} /></div><small className="field-hint">Pixel Relay also considers current Pixel free space and the safety reserve. Oversized selections are balanced into sequential parts. Once a part is fully staged, the next part can start without Google Photos confirmation if its whole payload fits; otherwise it waits for space. Files from different source folders remain separate batches.</small></section>}
-        {advanced && <section className="panel setting-card editable-card"><span className="panel-kicker">Thermal Safety</span><h2>Temperature thresholds</h2><div className="editable-grid"><NumericSlider label="Pause at" value={form.pause_temperature_c} min={30} max={80} step={0.1} format={(value) => `${value.toFixed(1)} °C`} onChange={(value) => update("pause_temperature_c", value)} /><NumericSlider label="Resume below" value={form.resume_temperature_c} min={20} max={75} step={0.1} format={(value) => `${value.toFixed(1)} °C`} onChange={(value) => update("resume_temperature_c", value)} /></div><small className="field-hint">Resume must remain below the pause threshold.</small></section>}
         <StorageSelector
           choices={storageOptions}
           value={form.expected_primary_uuid}
@@ -2581,11 +2588,17 @@ function Settings({ report, advanced, appBuild }: { report: (message: string, ty
           select={(uuid) => update("expected_primary_uuid", uuid)}
           report={report}
         />
-        {advanced && <details className="panel settings-disclosure wide-card">
+        <details className="panel settings-disclosure wide-card">
+          <summary>Storage Paths and Buffer</summary>
+          <section className="panel setting-card editable-card"><label>Folder within selected Pixel storage<input value={form.destination_root} onChange={(event) => update("destination_root", event.target.value)} /></label><small className="field-hint">Use a folder beneath <code>/sdcard</code> for both internal and adopted storage.</small><div className="storage-buffer-control"><ByteSlider label="Pixel free-space buffer" value={form.reserve_bytes} minimum={0} maximum={form.pixel_internal_storage_bytes || Math.max(1, form.reserve_bytes)} disabled={!form.pixel_internal_storage_bytes} onChange={(value) => update("reserve_bytes", value)} /><small className="field-hint">{form.pixel_internal_storage_bytes ? <>Transfers pause before available Pixel storage falls below this buffer. Maximum: {bytes(form.pixel_internal_storage_bytes)} measured internal storage. The default is 10 GiB.</> : <>Connect and refresh the Pixel to measure internal storage before adjusting this buffer.</>}</small></div><label>TheDoPixel import root<div className="path-picker"><input value={form.import_root || ""} onChange={(event) => update("import_root", event.target.value)} placeholder="Absolute local or network path for browser imports" /><button type="button" className="secondary small" onClick={() => setServerBrowserOpen(true)}>Browse server…</button></div></label><small className="field-hint">Browser uploads are stored here on the Pixel Relay host.</small></section>
+        </details>
+        {advanced && <details className="panel settings-disclosure"><summary>Transfer Limits</summary><section className="panel setting-card editable-card"><span className="panel-kicker">Batch Guardrails</span><h2>Transfer limits</h2><div className="editable-grid"><NumericSlider label="Maximum files per batch" value={form.max_batch_files} min={1} max={100000} step={1} format={(value) => value.toLocaleString()} onChange={(value) => update("max_batch_files", value)} /><ByteSlider label="Maximum bytes" value={form.max_batch_bytes} minimum={1} onChange={(value) => update("max_batch_bytes", value)} /></div><small className="field-hint">Pixel Relay also considers current Pixel free space and the safety reserve. Oversized selections are balanced into sequential parts. Once a part is fully staged, the next part can start without Google Photos confirmation if its whole payload fits; otherwise it waits for space. Files from different source folders remain separate batches.</small></section></details>}
+        {advanced && <details className="panel settings-disclosure"><summary>Temperature Thresholds</summary><section className="panel setting-card editable-card"><span className="panel-kicker">Thermal Safety</span><h2>Temperature thresholds</h2><div className="editable-grid"><NumericSlider label="Pause at" value={form.pause_temperature_c} min={30} max={80} step={0.1} format={(value) => `${value.toFixed(1)} °C`} onChange={(value) => update("pause_temperature_c", value)} /><NumericSlider label="Resume below" value={form.resume_temperature_c} min={20} max={75} step={0.1} format={(value) => `${value.toFixed(1)} °C`} onChange={(value) => update("resume_temperature_c", value)} /></div><small className="field-hint">Resume must remain below the pause threshold.</small></section></details>}
+        {advanced && <details className="panel settings-disclosure">
           <summary>Pixel Storage Manager</summary>
           <PixelStorageManager report={report} />
         </details>}
-        {advanced && <details className="panel settings-disclosure wide-card">
+        {advanced && <details className="panel settings-disclosure">
           <summary>ADB Shell Console</summary>
           <AdbShellConsole report={report} />
         </details>}
@@ -2955,7 +2968,7 @@ function StorageSelector({
     && !switchingPrimary
     && choices.current_primary_uuid !== value
   );
-  return <section className="panel setting-card wide-card editable-card storage-selector">
+  return <section className="panel setting-card editable-card storage-selector">
     <div className="storage-selector-head">
       <div>
         <span className="panel-kicker">Pixel Storage Target</span>
@@ -2963,7 +2976,7 @@ function StorageSelector({
       </div>
       <button type="button" className="secondary small" disabled={refreshing} onClick={refresh}><Icons.refresh className={refreshing ? "spin" : ""} /> {refreshing ? "Refreshing…" : "Refresh list"}</button>
     </div>
-    <p>Pixel Relay always writes beneath <code>/sdcard</code>. Choosing another medium migrates Android’s primary shared storage in the background, then updates Pixel Relay’s UUID safety lock. The configured phone destination remains the same because Android remaps <code>/sdcard</code>.</p>
+    <p>Changing the primary storage moves Android’s <code>/sdcard</code> data in the background and updates Pixel Relay’s storage lock.</p>
     {adoptionOperation && adoptionProgress && <div className={`adoption-progress background-adoption ${adoptionProgress.failed ? "failed" : adoptionProgress.complete ? "complete" : "active"}`} role="status" aria-live="polite">
       <div className="adoption-progress-head">
         <strong>{adoptionProgress.failed ? "Background adoption failed" : adoptionProgress.complete ? "Background adoption complete" : "Drive adoption running in background"}</strong>
@@ -3006,7 +3019,7 @@ function StorageSelector({
               </option>)}
           </select>
         </label>
-        <small>Choosing a different medium also moves Android’s <code>/sdcard</code> data there. Portable drives appear below and must be adopted first. The migration continues if you leave this page.</small>
+        <small>Portable drives must be adopted first. Open Drive Details and Adoption to manage them.</small>
       </div>
       {storageLockMismatch && <div className="storage-selector-notice">
         <Icons.warning />
@@ -3017,85 +3030,88 @@ function StorageSelector({
           <button type="button" className="secondary small" onClick={() => void choosePrimaryStorage(choices.current_primary_uuid)}>Use the Pixel’s current storage</button>
         </span>
       </div>}
-      <div className="storage-choice-list">
-        {choices.options.map((option) => {
-          const checked = displayedStorageUuid === option.uuid;
-          const utilization = storageUtilization(option.total_bytes, option.free_bytes);
-          const capacity = utilization
-            ? `${bytes(utilization.freeBytes)} free of ${bytes(utilization.totalBytes)} · ${utilization.utilizedPercent.toFixed(1)}% utilized`
-            : "Capacity available only for the current primary";
-          return <label key={option.id} className={`storage-choice ${checked ? "selected" : ""} ${!option.selectable ? "unavailable" : ""}`}>
-            <input type="radio" name="pixel-storage-uuid" value={option.uuid} checked={checked} disabled={!option.selectable || switchingPrimary || adopting} onChange={() => void choosePrimaryStorage(option.uuid)} />
-            <span className={`storage-choice-icon ${option.kind}`}>{option.kind === "internal" ? "Phone" : option.kind === "adopted" ? "Private" : option.kind === "portable" ? "USB" : "Missing"}</span>
-            <span className="storage-choice-body">
-              <span className="storage-choice-title"><strong>{option.label}</strong>{option.current && <b className="choice-badge current">Active On Pixel</b>}{option.configured && <b className="choice-badge configured">Relay Lock</b>}<b className={`choice-badge state ${option.state === "mounted" ? "mounted" : ""}`}>{label(option.state)}</b></span>
-              <small>{option.description}</small>
-              <code>{option.uuid || "No UUID · Android internal/default"}</code>
-              <em>{capacity}{option.volume_ids.length ? ` · ${option.volume_ids.join(", ")}` : ""}</em>
-            </span>
-          </label>;
-        })}
-      </div>
-      <small className="field-hint">Portable volumes are shown for diagnosis but cannot be selected. Adopted private storage must be mounted, and its UUID must be Android’s current primary before transfers can run.</small>
-      <div className="storage-observation"><span>Android primary</span><code>{choices.current_primary_uuid || "Internal / no UUID"}</code><span>Detected disks</span><code>{choices.disks.length ? choices.disks.join(", ") : "None reported"}</code><span>Observed</span><code>{relativeTime(choices.observed_at)}</code></div>
-      <div className="adoption-section">
-        <div className="adoption-section-head"><div><span className="panel-kicker">Physical Media</span><h3>USB and removable storage</h3></div><small>{choices.details_supported ? "Android media details available" : "Limited Android details"}</small></div>
-        {choices.media_error && <div className="storage-selector-notice"><Icons.warning /><span>{choices.media_error}</span></div>}
-        <div className="storage-media-list">
-          {choices.media.map((medium) => {
-            const alreadyAdopted = medium.volumes.some((volume) => ["private", "emulated"].includes(volume.volume_type || "") && Boolean(volume.fs_uuid));
-            const incompleteAdoption = medium.volumes.some((volume) => volume.volume_type === "private" && volume.state === "unmountable" && !volume.fs_uuid);
-            const hasMountedPhysicalVolume = medium.volumes.some((volume) => ["public", "private", "stub"].includes(volume.volume_type || "") && (volume.state || "").startsWith("mounted"));
-            const mountPoints = [...new Set(medium.volumes.map((volume) => volume.path).filter((path): path is string => Boolean(path)))];
-            const backsSdcard = Boolean(
-              choices.current_primary_uuid
-              && medium.volumes.some((volume) =>
-                volume.fs_uuid === choices.current_primary_uuid
-                && ["private", "emulated"].includes(volume.volume_type || "")
-              )
-            );
-            const unmounting = unmountingDiskId === medium.disk_id;
-            return <div className="storage-medium" key={medium.disk_id}>
-            <div className="storage-medium-head">
-              <span className={`storage-medium-icon ${medium.usb ? "usb" : medium.sd ? "sd" : ""}`}>{medium.usb ? "USB" : medium.sd ? "SD" : "Disk"}</span>
-              <div><strong>{medium.label || (medium.usb ? "USB storage medium" : medium.sd ? "SD storage medium" : "Removable storage medium")}</strong><code>{medium.disk_id}</code></div>
-              <b className={`choice-badge ${medium.adoptable ? "mounted" : ""}`}>{medium.adoptable ? "Adoptable" : "Portable"}</b>
-            </div>
-            <div className="storage-medium-facts">
-              <span><small>Capacity</small><b>{bytes(medium.size_bytes)}</b></span>
-              <span><small>Volumes</small><b>{medium.volumes.length}</b></span>
-              <span><small>Connection</small><b>{medium.usb ? "USB" : medium.sd ? "SD" : "Other"}</b></span>
-              <span><small>Default primary</small><b>{medium.default_primary ? "Yes" : "No"}</b></span>
-            </div>
-            <div className="storage-medium-path">
-              <span>{backsSdcard ? "Pixel Relay media path" : "External drive mount point"}</span>
-              <code>{backsSdcard ? "/sdcard (Android primary storage)" : mountPoints.length ? mountPoints.join(" · ") : "Not mounted or not reported by Android"}</code>
-            </div>
-            {medium.volumes.length > 0 && <div className="medium-volume-list">
-              {medium.volumes.map((volume) => <div key={volume.volume_id}><code>{volume.volume_id}</code><span>{label(volume.volume_type || "unknown")} · {label(volume.state || "unknown")}</span><span>{volume.fs_label || "No label"} · {volume.fs_type || "unknown FS"}</span><code>{volume.fs_uuid || "No UUID"}</code>{volume.path && <code className="volume-mount">Mounted at {volume.path}</code>}</div>)}
-            </div>}
-            <div className="storage-medium-path"><span>Android path</span><code>{medium.sys_path || "Not reported"}</code></div>
-            {incompleteAdoption && <div className="storage-selector-notice"><Icons.warning /><span>Android reports an incomplete adopted partition with no filesystem UUID. Reset or reformat this drive as portable storage, reconnect it, and refresh before adopting again.</span></div>}
-            <div className="storage-medium-actions">
-              <button type="button" className={alreadyAdopted || incompleteAdoption ? "secondary" : "danger"} disabled={adopting || Boolean(unmountingDiskId) || alreadyAdopted || incompleteAdoption} onClick={() => { setAdoptionMedium(medium); setForceAdoptable(false); }}>{alreadyAdopted ? "Already adopted" : incompleteAdoption ? "Reset required" : "Adopt this medium…"}</button>
-              <button type="button" className="secondary" disabled={adopting || Boolean(unmountingDiskId) || !hasMountedPhysicalVolume} onClick={() => void unmount(medium)}>{unmounting ? "Unmounting…" : hasMountedPhysicalVolume ? "Unmount drive" : "Unmounted"}</button>
-            </div>
-          </div>;
+      <details className="storage-details">
+        <summary>Drive Details and Adoption</summary>
+        <div className="storage-choice-list">
+          {choices.options.map((option) => {
+            const checked = displayedStorageUuid === option.uuid;
+            const utilization = storageUtilization(option.total_bytes, option.free_bytes);
+            const capacity = utilization
+              ? `${bytes(utilization.freeBytes)} free of ${bytes(utilization.totalBytes)} · ${utilization.utilizedPercent.toFixed(1)}% utilized`
+              : "Capacity available only for the current primary";
+            return <label key={option.id} className={`storage-choice ${checked ? "selected" : ""} ${!option.selectable ? "unavailable" : ""}`}>
+              <input type="radio" name="pixel-storage-uuid" value={option.uuid} checked={checked} disabled={!option.selectable || switchingPrimary || adopting} onChange={() => void choosePrimaryStorage(option.uuid)} />
+              <span className={`storage-choice-icon ${option.kind}`}>{option.kind === "internal" ? "Phone" : option.kind === "adopted" ? "Private" : option.kind === "portable" ? "USB" : "Missing"}</span>
+              <span className="storage-choice-body">
+                <span className="storage-choice-title"><strong>{option.label}</strong>{option.current && <b className="choice-badge current">Active On Pixel</b>}{option.configured && <b className="choice-badge configured">Relay Lock</b>}<b className={`choice-badge state ${option.state === "mounted" ? "mounted" : ""}`}>{label(option.state)}</b></span>
+                <small>{option.description}</small>
+                <code>{option.uuid || "No UUID · Android internal/default"}</code>
+                <em>{capacity}{option.volume_ids.length ? ` · ${option.volume_ids.join(", ")}` : ""}</em>
+              </span>
+            </label>;
           })}
-          {!choices.media.length && <Empty icon="□" title="No removable media detected" text="Connect the SSD to the Pixel, then refresh the storage list." />}
         </div>
-        {choices.ignored_media?.map((medium) => <div className="storage-selector-notice" key={`ignored-${medium.disk_id}`}>
-          <Icons.storage />
-          <span>
-            <strong>Empty USB reader or bridge ignored ({medium.disk_id}).</strong>{" "}
-            Android keeps this hardware slot registered even when no drive is inserted.
-            It is not phone storage and cannot be selected or adopted.
-            {medium.sys_path ? <><br /><code>{medium.sys_path}</code></> : null}
-          </span>
-        </div>)}
-      </div>
+        <small className="field-hint">Portable volumes are shown for diagnosis but cannot be selected. Adopted private storage must be mounted, and its UUID must be Android’s current primary before transfers can run.</small>
+        <div className="storage-observation"><span>Android primary</span><code>{choices.current_primary_uuid || "Internal / no UUID"}</code><span>Detected disks</span><code>{choices.disks.length ? choices.disks.join(", ") : "None reported"}</code><span>Observed</span><code>{relativeTime(choices.observed_at)}</code></div>
+        <div className="adoption-section">
+          <div className="adoption-section-head"><div><span className="panel-kicker">Physical Media</span><h3>USB and removable storage</h3></div><small>{choices.details_supported ? "Android media details available" : "Limited Android details"}</small></div>
+          {choices.media_error && <div className="storage-selector-notice"><Icons.warning /><span>{choices.media_error}</span></div>}
+          <div className="storage-media-list">
+            {choices.media.map((medium) => {
+              const alreadyAdopted = medium.volumes.some((volume) => ["private", "emulated"].includes(volume.volume_type || "") && Boolean(volume.fs_uuid));
+              const incompleteAdoption = medium.volumes.some((volume) => volume.volume_type === "private" && volume.state === "unmountable" && !volume.fs_uuid);
+              const hasMountedPhysicalVolume = medium.volumes.some((volume) => ["public", "private", "stub"].includes(volume.volume_type || "") && (volume.state || "").startsWith("mounted"));
+              const mountPoints = [...new Set(medium.volumes.map((volume) => volume.path).filter((path): path is string => Boolean(path)))];
+              const backsSdcard = Boolean(
+                choices.current_primary_uuid
+                && medium.volumes.some((volume) =>
+                  volume.fs_uuid === choices.current_primary_uuid
+                  && ["private", "emulated"].includes(volume.volume_type || "")
+                )
+              );
+              const unmounting = unmountingDiskId === medium.disk_id;
+              return <div className="storage-medium" key={medium.disk_id}>
+              <div className="storage-medium-head">
+                <span className={`storage-medium-icon ${medium.usb ? "usb" : medium.sd ? "sd" : ""}`}>{medium.usb ? "USB" : medium.sd ? "SD" : "Disk"}</span>
+                <div><strong>{medium.label || (medium.usb ? "USB storage medium" : medium.sd ? "SD storage medium" : "Removable storage medium")}</strong><code>{medium.disk_id}</code></div>
+                <b className={`choice-badge ${medium.adoptable ? "mounted" : ""}`}>{medium.adoptable ? "Adoptable" : "Portable"}</b>
+              </div>
+              <div className="storage-medium-facts">
+                <span><small>Capacity</small><b>{bytes(medium.size_bytes)}</b></span>
+                <span><small>Volumes</small><b>{medium.volumes.length}</b></span>
+                <span><small>Connection</small><b>{medium.usb ? "USB" : medium.sd ? "SD" : "Other"}</b></span>
+                <span><small>Default primary</small><b>{medium.default_primary ? "Yes" : "No"}</b></span>
+              </div>
+              <div className="storage-medium-path">
+                <span>{backsSdcard ? "Pixel Relay media path" : "External drive mount point"}</span>
+                <code>{backsSdcard ? "/sdcard (Android primary storage)" : mountPoints.length ? mountPoints.join(" · ") : "Not mounted or not reported by Android"}</code>
+              </div>
+              {medium.volumes.length > 0 && <div className="medium-volume-list">
+                {medium.volumes.map((volume) => <div key={volume.volume_id}><code>{volume.volume_id}</code><span>{label(volume.volume_type || "unknown")} · {label(volume.state || "unknown")}</span><span>{volume.fs_label || "No label"} · {volume.fs_type || "unknown FS"}</span><code>{volume.fs_uuid || "No UUID"}</code>{volume.path && <code className="volume-mount">Mounted at {volume.path}</code>}</div>)}
+              </div>}
+              <div className="storage-medium-path"><span>Android path</span><code>{medium.sys_path || "Not reported"}</code></div>
+              {incompleteAdoption && <div className="storage-selector-notice"><Icons.warning /><span>Android reports an incomplete adopted partition with no filesystem UUID. Reset or reformat this drive as portable storage, reconnect it, and refresh before adopting again.</span></div>}
+              <div className="storage-medium-actions">
+                <button type="button" className={alreadyAdopted || incompleteAdoption ? "secondary" : "danger"} disabled={adopting || Boolean(unmountingDiskId) || alreadyAdopted || incompleteAdoption} onClick={() => { setAdoptionMedium(medium); setForceAdoptable(false); }}>{alreadyAdopted ? "Already adopted" : incompleteAdoption ? "Reset required" : "Adopt this medium…"}</button>
+                <button type="button" className="secondary" disabled={adopting || Boolean(unmountingDiskId) || !hasMountedPhysicalVolume} onClick={() => void unmount(medium)}>{unmounting ? "Unmounting…" : hasMountedPhysicalVolume ? "Unmount drive" : "Unmounted"}</button>
+              </div>
+            </div>;
+            })}
+            {!choices.media.length && <Empty icon="□" title="No removable media detected" text="Connect the SSD to the Pixel, then refresh the storage list." />}
+          </div>
+          {choices.ignored_media?.map((medium) => <div className="storage-selector-notice" key={`ignored-${medium.disk_id}`}>
+            <Icons.storage />
+            <span>
+              <strong>Empty USB reader or bridge ignored ({medium.disk_id}).</strong>{" "}
+              Android keeps this hardware slot registered even when no drive is inserted.
+              It is not phone storage and cannot be selected or adopted.
+              {medium.sys_path ? <><br /><code>{medium.sys_path}</code></> : null}
+            </span>
+          </div>)}
+        </div>
+      </details>
     </>}
-    {!choices && <SectionLoader />}
+    {!choices && <p role="status">Loading Pixel storage…</p>}
     {adoptionMedium && <div className="adoption-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && closeAdoption()}>
       <section className="adoption-dialog" role="dialog" aria-modal="true" aria-labelledby="adoption-title">
         <button type="button" className="drawer-close" aria-label="Close adoption dialog" disabled={submittingAdoption} onClick={() => closeAdoption()}><Icons.close /></button>

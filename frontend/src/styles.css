@@ -629,7 +629,10 @@ main { min-width: 0; }
 .log-row pre { max-height: 160px; overflow: auto; color: #cf817e; font: 8px/1.5 var(--mono); white-space: pre-wrap; }
 .log-row pre.log-context { color: #82a5b4; }
 .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px; }
-.settings-form .page-heading { margin-bottom: 16px; }
+.settings-header { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; margin-bottom: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.settings-header h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); }
+.settings-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.settings-form :is(input, select, summary) { scroll-margin-top: 90px; }
 .editable-card > label, .editable-grid label { display: block; color: #8799a2; font-size: 9px; }
 .editable-card > label + label { margin-top: 13px; }
 .editable-card input, .editable-card select { display: block; width: 100%; min-height: 39px; margin-top: 6px; border: 1px solid #30424c; border-radius: 6px; background: #0a1319; color: #e4edef; padding: 0 11px; font-size: 10px; }
@@ -671,6 +674,13 @@ main { min-width: 0; }
 .settings-disclosure > summary { padding: 13px 16px; font-weight: 650; cursor: pointer; }
 .settings-disclosure > summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; border-radius: inherit; }
 .settings-disclosure > .panel { border: 0; border-top: 1px solid var(--line); border-radius: 0 0 16px 16px; box-shadow: none; }
+.settings-grid > .settings-disclosure[open],
+.settings-grid > .storage-selector:has(.storage-details[open], .background-adoption) { grid-column: 1 / -1; }
+.settings-speed-test, .storage-details { border-top: 1px solid var(--line); }
+.settings-speed-test { margin-top: 10px; }
+:is(.settings-speed-test, .storage-details) > summary { padding: 10px 0; color: #c7dbe6; font-size: 12px; font-weight: 650; cursor: pointer; }
+:is(.settings-speed-test, .storage-details) > summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.settings-speed-test .connection-speed-test { margin-top: 0; padding-top: 2px; border: 0; }
 .adb-shell-console textarea { width: 100%; min-height: 84px; margin-top: 7px; resize: vertical; border: 1px solid #30434e; border-radius: 7px; padding: 11px; background: #081218; color: #b9e7df; font: 11px/1.55 var(--mono) !important; }
 .adb-shell-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
 .adb-shell-actions small { color: #71838c; font-size: 8px; }
@@ -710,11 +720,12 @@ main { min-width: 0; }
 .storage-observation span { color: #6c8089; font-size: 8px; }
 .storage-observation code { overflow-wrap: anywhere; text-align: right; }
 .adoption-section { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
-.storage-quick-choice { display: grid; grid-template-columns: minmax(240px, .8fr) 1.2fr; align-items: end; gap: 18px; margin: 16px 0; padding: 14px; border: 1px solid #30434c; border-radius: 9px; background: #0b151b; }
+.storage-quick-choice { display: grid; grid-template-columns: minmax(200px, .8fr) 1.2fr; align-items: end; gap: 10px; margin: 10px 0; padding: 9px 10px; border: 1px solid #30434c; border-radius: 9px; background: #0b151b; }
 .storage-quick-choice label { margin: 0; }
 .storage-quick-choice label > span { display: block; margin-bottom: 7px; color: #d5e2e6; font-size: 9px; font-weight: 700; }
 .storage-quick-choice select { width: 100%; }
 .storage-quick-choice > small { color: #82959d; font-size: 8px; line-height: 1.55; }
+.settings-grid > .storage-selector:not(:has(.storage-details[open], .background-adoption)) .storage-quick-choice { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .medium-volume-list .volume-mount { grid-column: 1 / -1; color: #91a7af; }
 .adoption-section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 15px; }
 .adoption-section-head h3 { margin: 7px 0 0; font-size: 13px; }
