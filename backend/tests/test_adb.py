@@ -1,7 +1,9 @@
 import hashlib
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from pixel_relay import speed_progress
 from pixel_relay.adb import (
     AdbError,
     CommandResult,
@@ -1152,19 +1154,66 @@ async def test_adb_speed_test_verifies_and_removes_disposable_files(
         shell_calls.append(args)
         return CommandResult(1 if args[0] == "stat" else 0, "", "")
 
+    async def run(args: list[str], **_kwargs) -> CommandResult:
+        assert args[:2] == ["-d", "pull"]
+        assert args[2].startswith("/sdcard/Download/.pixel-relay-speedtest-")
+        assert transferred_source is not None
+        Path(args[-1]).write_bytes(transferred_source.read_bytes())
+        return CommandResult(0, "", "")
+
     monkeypatch.setattr(adb, "connect", connect)
     monkeypatch.setattr(adb, "push", push)
     monkeypatch.setattr(adb, "remote_sha256", remote_sha256)
     monkeypatch.setattr(adb, "shell", shell)
+    monkeypatch.setattr(adb, "_run", run)
 
     result = await adb.speed_test(1024**2)
 
     assert result["connection_mode"] == "usb"
     assert result["size_bytes"] == 1024**2
     assert result["bytes_per_second"] > 0
+    assert result["pixel_uplink_megabits_per_second"] > 0
     assert result["checksum_verified"] is True
     assert result["temporary_files_removed"] is True
     assert transferred_source is not None
     assert not transferred_source.exists()
     assert any(call[0] == "rm" for call in shell_calls)
     assert any(call[0] == "stat" for call in shell_calls)
+    assert list(tmp_path.iterdir()) == []
+
+
+async def test_internet_speed_test_runs_both_requests_on_the_pixel(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adb = SafeAdb(Settings(connection_mode="usb"))
+    size = 8 * 1024**2
+    commands: list[str] = []
+    samples = []
+    ticks = iter(range(10))
+
+    async def connect() -> None:
+        return None
+
+    async def run(args: list[str], *, stderr_callback, **_kwargs) -> CommandResult:
+        assert args[:2] == ["-d", "shell"]
+        commands.append(args[2])
+        stderr_callback(b"\r#### 50")
+        stderr_callback(b".0%\r")
+        rate = 10_000_000 if len(commands) == 1 else 2_000_000
+        return CommandResult(0, f"200 {size} {rate}", "")
+
+    monkeypatch.setattr(adb, "connect", connect)
+    monkeypatch.setattr(adb, "_run", run)
+    monkeypatch.setattr(speed_progress, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+
+    result = await adb.internet_speed_test(progress=lambda *sample: samples.append(sample))
+    assert result["download_megabits_per_second"] == 80
+    assert result["upload_megabits_per_second"] == 16
+    assert f"https://speed.cloudflare.com/__down?bytes={size}" in commands[0]
+    assert commands[1].startswith(f"head -c {size} /dev/zero | curl")
+    assert f"https://speed.cloudflare.com/__up?bytes={size}" in commands[1]
+    assert all("--progress-bar" in command for command in commands)
+    assert [(phase, transferred) for phase, transferred, _, _ in samples] == [
+        ("preparing", None), ("download", 0), ("download", size // 2), ("download", size),
+        ("upload", 0), ("upload", size // 2), ("upload", size),
+    ]

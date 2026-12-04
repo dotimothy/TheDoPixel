@@ -83,8 +83,16 @@ export interface AdbSpeedTestResult {
   bytes_per_second: number;
   megabytes_per_second: number;
   megabits_per_second: number;
+  pixel_uplink_megabits_per_second: number;
   checksum_verified: boolean;
   temporary_files_removed: boolean;
+}
+
+export interface InternetSpeedTestResult {
+  server: string;
+  size_bytes: number;
+  download_megabits_per_second: number;
+  upload_megabits_per_second: number;
 }
 
 export interface FtpSpeedTestResult {

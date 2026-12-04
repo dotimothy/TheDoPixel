@@ -22,6 +22,7 @@ from .adb import (
     validate_generated_batch_directory,
 )
 from .config import Settings
+from .speed_progress import SpeedProgress, speed_phase
 
 SAFE_FTP_PATH = re.compile(r"^/[^\x00-\x1f\x7f]+$")
 logger = logging.getLogger(__name__)
@@ -204,14 +205,25 @@ class FtpTransport:
             },
         )
 
-    async def remote_sha256(self, path: str) -> str:
+    async def remote_sha256(
+        self, path: str, *, on_bytes: Callable[[int], None] | None = None
+    ) -> str:
         path = self.validate_remote_path(path)
 
         def hash_remote() -> str:
             digest = hashlib.sha256()
+            received = 0
+
+            def consume(block: bytes) -> None:
+                nonlocal received
+                digest.update(block)
+                received += len(block)
+                if on_bytes:
+                    on_bytes(received)
+
             with self._session() as ftp:
                 try:
-                    ftp.retrbinary(f"RETR {path}", digest.update, blocksize=1024 * 1024)
+                    ftp.retrbinary(f"RETR {path}", consume, blocksize=1024 * 1024)
                 except ftplib.error_perm as exc:
                     raise AdbError(f"FTP file is unavailable: {path}") from exc
             return digest.hexdigest()
@@ -227,7 +239,9 @@ class FtpTransport:
         # has no portable command that can independently verify Android indexing.
         return True
 
-    async def speed_test(self, size_bytes: int = 32 * 1024**2) -> dict[str, Any]:
+    async def speed_test(
+        self, size_bytes: int = 32 * 1024**2, *, progress: SpeedProgress | None = None
+    ) -> dict[str, Any]:
         """Measure a verified FTP upload using disposable non-media data."""
         if not 1024**2 <= size_bytes <= 256 * 1024**2:
             raise ValueError("FTP speed-test size must be between 1 MiB and 256 MiB")
@@ -236,6 +250,8 @@ class FtpTransport:
         local_path = self.settings.data_dir / f".ftp-speedtest-{token}.bin"
         remote_path = f"{root}/.pixel-relay-speedtest-{token}.bin"
         removed = False
+        if progress:
+            progress("preparing", None, None, None)
         try:
             payload = await asyncio.to_thread(os.urandom, size_bytes)
             local_sha256 = hashlib.sha256(payload).hexdigest()
@@ -244,11 +260,22 @@ class FtpTransport:
             await self.ensure_directory(root)
 
             upload_started = time.perf_counter()
-            await self.push(local_path, remote_path)
+            upload = speed_phase(progress, "downlink", size_bytes)
+            if upload:
+                await self.push(local_path, remote_path, upload)
+                upload(size_bytes, size_bytes)
+            else:
+                await self.push(local_path, remote_path)
             upload_seconds = max(time.perf_counter() - upload_started, 0.000001)
 
             verification_started = time.perf_counter()
-            remote_sha256 = await self.remote_sha256(remote_path)
+            readback = speed_phase(progress, "uplink", size_bytes)
+            if readback:
+                remote_sha256 = await self.remote_sha256(
+                    remote_path, on_bytes=lambda received: readback(received, size_bytes)
+                )
+            else:
+                remote_sha256 = await self.remote_sha256(remote_path)
             verification_seconds = max(
                 time.perf_counter() - verification_started,
                 0.000001,
@@ -256,6 +283,8 @@ class FtpTransport:
             if remote_sha256 != local_sha256:
                 raise AdbError("FTP speed-test file failed SHA-256 verification")
 
+            if progress:
+                progress("cleaning", None, None, None)
             await self.remove_file(remote_path)
             removed = True
             upload_rate = size_bytes / upload_seconds
@@ -498,8 +527,15 @@ class DeviceTransport:
     async def advanced_shell(self, command: str, *, timeout: int = 30):
         return await self.control.advanced_shell(command, timeout=timeout)
 
-    async def speed_test(self) -> dict[str, Any]:
+    async def speed_test(self, *, progress: SpeedProgress | None = None) -> dict[str, Any]:
+        if progress:
+            return await self.control.speed_test(progress=progress)
         return await self.control.speed_test()
+
+    async def internet_speed_test(self, *, progress: SpeedProgress | None = None) -> dict[str, Any]:
+        if progress:
+            return await self.control.internet_speed_test(progress=progress)
+        return await self.control.internet_speed_test()
 
     async def ftp_connection_test(
         self,
@@ -510,8 +546,11 @@ class DeviceTransport:
     async def ftp_speed_test(
         self,
         overrides: dict[str, Any] | None = None,
+        *,
+        progress: SpeedProgress | None = None,
     ) -> dict[str, Any]:
-        return await self.ftp_with_overrides(overrides).speed_test()
+        ftp = self.ftp_with_overrides(overrides)
+        return await ftp.speed_test(progress=progress) if progress else await ftp.speed_test()
 
     async def storage_devices(self) -> dict[str, Any]:
         return await self.control.storage_devices()

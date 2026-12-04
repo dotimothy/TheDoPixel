@@ -2,6 +2,7 @@ import type {
   AuditEntry,
   AdbSpeedTestResult,
   FtpSpeedTestResult,
+  InternetSpeedTestResult,
   Batch,
   BatchPlan,
   FailedItemInventory,
@@ -76,6 +77,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+function speedTestPath(path: string, testId?: string): string {
+  return testId ? `${path}?${new URLSearchParams({ test_id: testId })}` : path;
+}
+
 export const api = {
   health: () => request<{ status: string; configured: boolean; version: string; revision?: string | null }>("/health"),
   async me(): Promise<User> {
@@ -118,8 +123,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ command, timeout_seconds: timeoutSeconds })
     }),
-  adbSpeedTest: () =>
-    request<AdbSpeedTestResult>("/device/adb-speed-test", { method: "POST" }),
+  adbSpeedTest: (testId?: string) =>
+    request<AdbSpeedTestResult>(speedTestPath("/device/adb-speed-test", testId), { method: "POST" }),
+  internetSpeedTest: (testId?: string) =>
+    request<InternetSpeedTestResult>(speedTestPath("/device/internet-speed-test", testId), { method: "POST" }),
   ftpConnectionTest: (settings: {
     ftp_host: string;
     ftp_port: number;
@@ -131,16 +138,16 @@ export const api = {
       "/device/ftp-connection-test",
       { method: "POST", body: JSON.stringify(settings) }
     ),
-  ftpSpeedTest: (settings: {
+  ftpSpeedTest: (settings?: {
     ftp_host: string;
     ftp_port: number;
     ftp_username: string;
     ftp_password?: string;
     ftp_destination_root: string;
-  }) =>
-    request<FtpSpeedTestResult>("/device/ftp-speed-test", {
+  }, testId?: string) =>
+    request<FtpSpeedTestResult>(speedTestPath("/device/ftp-speed-test", testId), {
       method: "POST",
-      body: JSON.stringify(settings)
+      body: settings ? JSON.stringify(settings) : undefined
     }),
   enableAdbOverIp: (port = 5555) =>
     request<{

@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import hashlib
 import logging
+import math
 import os
 import re
 import shlex
@@ -16,6 +17,8 @@ from typing import Any
 from urllib.parse import quote
 
 from .config import Settings
+from .files import sha256_file
+from .speed_progress import SpeedProgress, speed_phase
 
 logger = logging.getLogger(__name__)
 
@@ -323,6 +326,7 @@ class SafeAdb:
         *,
         timeout: int | None = None,
         check: bool = True,
+        stderr_callback: Callable[[bytes], None] | None = None,
     ) -> CommandResult:
         effective_timeout = timeout or self.settings.command_timeout_seconds
         started = time.perf_counter()
@@ -331,6 +335,24 @@ class SafeAdb:
             "arguments": args,
             "timeout_seconds": effective_timeout,
         }
+        async def communicate(command: asyncio.subprocess.Process) -> tuple[bytes, bytes]:
+            if stderr_callback is None:
+                return await command.communicate()
+            assert command.stdout and command.stderr
+
+            async def read_stderr(stream: asyncio.StreamReader) -> bytes:
+                output = bytearray()
+                while chunk := await stream.read(4096):
+                    output.extend(chunk)
+                    stderr_callback(chunk)
+                return bytes(output)
+
+            stdout, stderr = await asyncio.gather(
+                command.stdout.read(), read_stderr(command.stderr)
+            )
+            await command.wait()
+            return stdout, stderr
+
         process: asyncio.subprocess.Process | None = None
         async with self._lock:
             try:
@@ -341,7 +363,7 @@ class SafeAdb:
                     stderr=asyncio.subprocess.PIPE,
                 )
                 stdout_bytes, stderr_bytes = await asyncio.wait_for(
-                    process.communicate(),
+                    communicate(process),
                     timeout=effective_timeout,
                 )
             except FileNotFoundError as exc:
@@ -775,13 +797,18 @@ class SafeAdb:
         if progress:
             progress(total_bytes, total_bytes)
 
-    async def speed_test(self, size_bytes: int = 32 * 1024**2) -> dict[str, Any]:
-        """Measure one verified ADB upload using disposable non-media data."""
+    async def speed_test(
+        self, size_bytes: int = 32 * 1024**2, *, progress: SpeedProgress | None = None
+    ) -> dict[str, Any]:
+        """Measure verified transfers in both directions over ADB."""
         if not 1024**2 <= size_bytes <= 256 * 1024**2:
             raise ValueError("ADB speed-test size must be between 1 MiB and 256 MiB")
+        if progress:
+            progress("preparing", None, None, None)
         await self.connect()
         token = uuid.uuid4().hex
         local_path = self.settings.data_dir / f".adb-speedtest-{token}.bin"
+        returned_path = self.settings.data_dir / f".adb-speedtest-{token}.returned.bin"
         remote_path = f"/sdcard/Download/.pixel-relay-speedtest-{token}.bin"
         try:
             payload = await asyncio.to_thread(os.urandom, size_bytes)
@@ -791,17 +818,54 @@ class SafeAdb:
 
             started = time.perf_counter()
             try:
-                await self.push(local_path, remote_path)
+                update = speed_phase(progress, "downlink", size_bytes)
+                if update:
+                    await self.push(local_path, remote_path, update)
+                    update(size_bytes, size_bytes)
+                else:
+                    await self.push(local_path, remote_path)
             except AdbError as exc:
                 raise AdbError(
                     f"ADB speed-test upload failed over {self.connection_mode}: {exc}",
                     output=exc.output,
                 ) from exc
             elapsed_seconds = max(time.perf_counter() - started, 0.000001)
+            if progress:
+                progress("verifying", None, None, None)
             remote_sha256 = await self.remote_sha256(remote_path)
             if remote_sha256 != local_sha256:
                 raise ChecksumMismatch("ADB speed-test file failed SHA-256 verification")
 
+            started = time.perf_counter()
+            readback = speed_phase(progress, "uplink", size_bytes)
+            async def sample_readback() -> None:
+                assert readback
+                while True:
+                    with contextlib.suppress(FileNotFoundError):
+                        readback(returned_path.stat().st_size, size_bytes)
+                    await asyncio.sleep(0.2)
+
+            sampler = asyncio.create_task(sample_readback()) if readback else None
+            try:
+                await self._run(
+                    [*self.selector, "pull", remote_path, str(returned_path)],
+                    timeout=self.settings.push_timeout_seconds,
+                )
+                if readback:
+                    readback(size_bytes, size_bytes)
+            finally:
+                if sampler:
+                    sampler.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await sampler
+            pull_seconds = max(time.perf_counter() - started, 0.000001)
+            if progress:
+                progress("verifying", None, None, None)
+            if await asyncio.to_thread(sha256_file, returned_path) != local_sha256:
+                raise ChecksumMismatch("ADB speed-test read-back failed SHA-256 verification")
+
+            if progress:
+                progress("cleaning", None, None, None)
             await self.shell("rm", "-f", "--", remote_path, check=False)
             remaining = await self.shell("stat", remote_path, check=False)
             if remaining.returncode == 0:
@@ -817,13 +881,88 @@ class SafeAdb:
                 "bytes_per_second": bytes_per_second,
                 "megabytes_per_second": bytes_per_second / 1024**2,
                 "megabits_per_second": bytes_per_second * 8 / 1_000_000,
+                "pixel_uplink_megabits_per_second": size_bytes * 8 / pull_seconds / 1_000_000,
                 "checksum_verified": True,
                 "temporary_files_removed": True,
             }
         finally:
             local_path.unlink(missing_ok=True)
+            returned_path.unlink(missing_ok=True)
             with contextlib.suppress(AdbError):
                 await self.shell("rm", "-f", "--", remote_path, check=False)
+
+    async def internet_speed_test(self, *, progress: SpeedProgress | None = None) -> dict[str, Any]:
+        """Measure internet throughput with HTTPS requests executed on the Pixel."""
+        if progress:
+            progress("preparing", None, None, None)
+        await self.connect()
+        size_bytes = 8 * 1024**2
+        host = "speed.cloudflare.com"
+        curl = [
+            "curl", "--progress-bar" if progress else "--silent", "--show-error", "--fail",
+            "--connect-timeout", "10",
+            "--max-time", "60", "--output", "/dev/null",
+        ]
+
+        async def measure(direction: str, command: str) -> float:
+            update = speed_phase(progress, direction, size_bytes)
+            args = [*self.selector, "shell", command]
+            if update:
+                tail = b""
+
+                def read_meter(chunk: bytes) -> None:
+                    nonlocal tail
+                    lines = re.split(rb"[\r\n]", tail + chunk)
+                    tail = lines.pop()[-256:]
+                    for line in lines:
+                        match = re.search(rb"(\d{1,3}(?:\.\d+)?)%", line)
+                        if match:
+                            update(round(size_bytes * float(match[1]) / 100), size_bytes)
+
+                result = await self._run(
+                    args, timeout=65, check=False, stderr_callback=read_meter,
+                )
+            else:
+                result = await self._run(args, timeout=65, check=False)
+            if result.returncode == 127:
+                raise AdbError("The Pixel internet test requires curl on Android")
+            if result.returncode:
+                raise AdbError(
+                    f"Pixel internet {direction} failed: {result.stderr or result.stdout}",
+                )
+            try:
+                status, size, rate_text = result.stdout.split()
+                rate = float(rate_text)
+                if (
+                    status == "200"
+                    and float(size) == size_bytes
+                    and math.isfinite(rate)
+                    and rate > 0
+                ):
+                    if update:
+                        update(size_bytes, size_bytes)
+                    return rate * 8 / 1_000_000
+            except ValueError:
+                pass
+            raise AdbError(f"Pixel internet {direction} returned an incomplete measurement")
+
+        download = shlex.join([
+            *curl, "--write-out", "%{http_code} %{size_download} %{speed_download}",
+            f"https://{host}/__down?bytes={size_bytes}",
+        ])
+        upload = shlex.join([
+            *curl, "--write-out", "%{http_code} %{size_upload} %{speed_upload}",
+            "--header", "Content-Type: application/octet-stream", "--data-binary", "@-",
+            f"https://{host}/__up?bytes={size_bytes}",
+        ])
+        return {
+            "server": host,
+            "size_bytes": size_bytes,
+            "download_megabits_per_second": await measure("download", download),
+            "upload_megabits_per_second": await measure(
+                "upload", f"head -c {size_bytes} /dev/zero | {upload}"
+            ),
+        }
 
     async def remote_sha256(self, path: str) -> str:
         path = self.validate_remote_path(path)

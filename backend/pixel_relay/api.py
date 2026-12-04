@@ -71,6 +71,7 @@ from .models import (
     StorageUnmountRequest,
 )
 from .repository import DomainError, Repository
+from .speed_progress import SpeedProgress
 from .states import ItemState
 from .transport import DeviceTransport
 from .worker import RelayWorker
@@ -1709,8 +1710,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "output_truncated": stdout_truncated or stderr_truncated,
         }
 
+    def publish_speed_progress(test_id: uuid.UUID) -> SpeedProgress:
+        loop = asyncio.get_running_loop()
+
+        def report(
+            phase: str, transferred: int | None, total: int | None, mbps: float | None
+        ) -> None:
+            payload = {
+                "test_id": str(test_id),
+                "phase": phase,
+                "transferred_bytes": transferred,
+                "total_bytes": total,
+                "mbps": mbps,
+            }
+            loop.call_soon_threadsafe(
+                lambda: asyncio.create_task(events.publish("speed_test", payload))
+            )
+
+        return report
+
     @router.post("/device/adb-speed-test")
-    async def adb_speed_test(user: MutatingUser) -> dict:
+    async def adb_speed_test(user: MutatingUser, test_id: uuid.UUID | None = None) -> dict:
         if worker.active_batch_id or worker.maintenance_reason:
             raise DomainError(
                 "device_busy",
@@ -1726,7 +1746,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {"connection_mode": settings.connection_mode},
         )
         try:
-            result = await adb.speed_test()
+            if test_id:
+                result = await adb.speed_test(progress=publish_speed_progress(test_id))
+            else:
+                result = await adb.speed_test()
             db.audit(
                 "device.adb_speed_test_completed",
                 "device",
@@ -1765,6 +1788,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             worker.maintenance_reason = None
             worker.wake()
 
+    @router.post("/device/internet-speed-test")
+    async def internet_speed_test(user: MutatingUser, test_id: uuid.UUID | None = None) -> dict:
+        if worker.active_batch_id or worker.maintenance_reason:
+            raise DomainError(
+                "device_busy",
+                "Wait for active Pixel work to finish before running an internet speed test",
+                status_code=409,
+            )
+        worker.maintenance_reason = "internet_speed_test"
+        try:
+            if test_id:
+                result = await adb.internet_speed_test(progress=publish_speed_progress(test_id))
+            else:
+                result = await adb.internet_speed_test()
+            db.audit(
+                "device.internet_speed_test_completed", "device", None, user["user_id"], result
+            )
+            return result
+        except AdbError as exc:
+            raise DomainError(exc.code, str(exc), status_code=409) from exc
+        finally:
+            worker.maintenance_reason = None
+            worker.wake()
+
     @router.post("/device/ftp-connection-test")
     async def ftp_connection_test(
         payload: FtpTestRequest,
@@ -1793,25 +1840,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return result
 
     @router.post("/device/ftp-speed-test")
-    async def ftp_speed_test(payload: FtpTestRequest, user: MutatingUser) -> dict:
+    async def ftp_speed_test(
+        user: MutatingUser, payload: FtpTestRequest | None = None, test_id: uuid.UUID | None = None
+    ) -> dict:
         if worker.active_batch_id or worker.maintenance_reason:
             raise DomainError(
                 "device_busy",
                 "Wait for active Pixel work to finish before running an FTP speed test",
                 status_code=409,
             )
+        overrides = ftp_test_overrides(payload) if payload else None
+        host = overrides["ftp_host"] if overrides else settings.ftp_host
+        port = overrides["ftp_port"] if overrides else settings.ftp_port
+        destination = (
+            overrides["ftp_destination_root"] if overrides else settings.ftp_destination_root
+        )
+        server = f"{host}:{port}"
         worker.maintenance_reason = "ftp_speed_test"
-        overrides = ftp_test_overrides(payload)
-        server = f"{overrides['ftp_host']}:{overrides['ftp_port']}"
         db.audit(
             "device.ftp_speed_test_started",
             "device",
             server,
             user["user_id"],
-            {"destination_root": overrides["ftp_destination_root"]},
+            {"destination_root": destination},
         )
         try:
-            result = await adb.ftp_speed_test(overrides)
+            if test_id:
+                result = await adb.ftp_speed_test(
+                    overrides, progress=publish_speed_progress(test_id)
+                )
+            else:
+                result = await adb.ftp_speed_test(overrides)
             db.audit(
                 "device.ftp_speed_test_completed",
                 "device",

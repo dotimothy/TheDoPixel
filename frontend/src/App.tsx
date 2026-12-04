@@ -1145,6 +1145,7 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
         <button type="button" className="secondary small advanced-only" onClick={restartAdbServer} disabled={restartingAdbServer}>
           <Icons.refresh className={restartingAdbServer ? "spin" : ""} /> {restartingAdbServer ? "Restarting ADB…" : "Restart ADB Server"}
         </button>
+        <PixelSpeedTests transferring={Boolean(activeBatch)} />
         <footer className="dashboard-footer"><ProductLinks /></footer>
       </dialog>
 
@@ -1159,6 +1160,158 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
       </dialog>
     </div>
   );
+}
+
+const speedPhases = {
+  preparing: "Preparing test",
+  downlink: "Sending to Pixel",
+  uplink: "Reading from Pixel",
+  download: "Internet download",
+  upload: "Internet upload",
+  verifying: "Verifying the test file",
+  cleaning: "Removing the test file",
+} as const;
+
+type SpeedSample = {
+  test_id: string;
+  phase: keyof typeof speedPhases;
+  transferred_bytes: number | null;
+  total_bytes: number | null;
+  mbps: number | null;
+};
+
+function useLiveSpeedTest() {
+  const testId = useRef<string | null>(null);
+  const [sample, setSample] = useState<SpeedSample | null>(null);
+
+  useEffect(() => {
+    const stream = new EventSource("/api/v1/events");
+    const receive = (event: Event) => {
+      try {
+        const { data } = JSON.parse((event as MessageEvent<string>).data) as { data: SpeedSample };
+        if (testId.current && data.test_id === testId.current && data.phase in speedPhases) {
+          setSample(data);
+        }
+      } catch {
+        // Keep the last reading if an event is malformed.
+      }
+    };
+    stream.addEventListener("speed_test", receive);
+    return () => stream.close();
+  }, []);
+
+  async function measure<T>(run: (id: string) => Promise<T>): Promise<T> {
+    // Web Crypto's random bytes also work when the dashboard is served over LAN HTTP.
+    const hex = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, "0")
+    ).join("");
+    const id = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+    testId.current = id;
+    setSample(null);
+    try {
+      return await run(id);
+    } finally {
+      if (testId.current === id) {
+        testId.current = null;
+        setSample(null);
+      }
+    }
+  }
+
+  return { sample, measure };
+}
+
+function LiveSpeedReading({ sample }: { sample: SpeedSample | null }) {
+  const percent = sample?.total_bytes && sample.transferred_bytes != null
+    ? Math.min(100, Math.round(sample.transferred_bytes * 100 / sample.total_bytes))
+    : undefined;
+  return <div className="live-speed">
+    <div className="live-speed-dial">
+      <svg viewBox="0 0 120 64" aria-hidden="true">
+        <path d="M 8 60 A 52 52 0 0 1 112 60" pathLength="100" />
+        {percent != null && <path className="live-speed-fill" d="M 8 60 A 52 52 0 0 1 112 60" pathLength="100" strokeDasharray={`${percent} 100`} />}
+      </svg>
+      <div><strong>{sample?.mbps == null ? "—" : sample.mbps.toFixed(1)}</strong><small>Mbps</small></div>
+    </div>
+    <div className="live-speed-phase">
+      <strong role="status">{sample ? speedPhases[sample.phase] : "Starting test…"}</strong>
+      {percent != null && <><progress aria-label="Transfer progress" max={100} value={percent} /><small>{percent}% · {bytes(sample?.transferred_bytes)} / {bytes(sample?.total_bytes)}</small></>}
+    </div>
+  </div>;
+}
+
+function PixelSpeedTests({ transferring }: { transferring: boolean }) {
+  const live = useLiveSpeedTest();
+  const [running, setRunning] = useState<string | null>(null);
+  const [testError, setTestError] = useState("");
+  const [results, setResults] = useState<Record<string, { downlink: number; uplink: number }>>({});
+  const tests = [
+    {
+      name: "ADB",
+      description: "Between the Relay host and the Pixel over the configured ADB connection.",
+      run: async (id: string) => {
+        const result = await api.adbSpeedTest(id);
+        return { downlink: result.megabits_per_second, uplink: result.pixel_uplink_megabits_per_second };
+      },
+    },
+    {
+      name: "FTP",
+      description: "Between the Relay host and the saved FTP server on the Pixel.",
+      run: async (id: string) => {
+        const result = await api.ftpSpeedTest(undefined, id);
+        return {
+          downlink: result.upload_megabits_per_second,
+          uplink: result.verification_bytes_per_second * 8 / 1_000_000,
+        };
+      },
+    },
+    {
+      name: "Internet",
+      description: "From the Pixel to Cloudflare over HTTPS. Uses 16 MiB of internet data.",
+      run: async (id: string) => {
+        const result = await api.internetSpeedTest(id);
+        return {
+          downlink: result.download_megabits_per_second,
+          uplink: result.upload_megabits_per_second,
+        };
+      },
+    },
+  ];
+
+  async function runTest(test: (typeof tests)[number]) {
+    setRunning(test.name);
+    setTestError("");
+    try {
+      const result = await live.measure(test.run);
+      setResults((current) => ({ ...current, [test.name]: result }));
+    } catch (error) {
+      setTestError(error instanceof Error ? error.message : `${test.name} speed test failed`);
+    } finally {
+      setRunning(null);
+    }
+  }
+
+  return <div className="pixel-speed-tests" role="group" aria-label="Pixel speed tests">
+    <div className="pixel-speed-heading">
+      <strong>Speed Tests</strong>
+      {transferring && <small>Available after the active batch</small>}
+    </div>
+    <div className="pixel-speed-options">
+      {tests.map((test) => {
+        const result = results[test.name];
+        return <div key={test.name}>
+          <button type="button" className="secondary small" aria-label={`Test ${test.name} speed`} title={test.description} disabled={transferring || running !== null} onClick={() => void runTest(test)}>
+            {running === test.name ? "Testing…" : test.name}
+          </button>
+          <div className="pixel-speed-reading" aria-live="polite">
+            {result && <><span>Down <b>{result.downlink.toFixed(1)} Mbps</b></span><span>Up <b>{result.uplink.toFixed(1)} Mbps</b></span></>}
+          </div>
+        </div>;
+      })}
+    </div>
+    {running && <LiveSpeedReading sample={live.sample} />}
+    {testError && <p className="speed-test-error" role="alert">{testError}</p>}
+  </div>;
 }
 
 type TelemetryMetric = "battery_level" | "temperature_c" | "storage_free_bytes";
@@ -2435,6 +2588,7 @@ function Settings({ report, advanced, appBuild }: { report: (message: string, ty
   const [storageOptions, setStorageOptions] = useState<StorageOptions | null>(null);
   const [storageRefreshing, setStorageRefreshing] = useState(false);
   const [serverBrowserOpen, setServerBrowserOpen] = useState(false);
+  const liveSpeed = useLiveSpeedTest();
   const [speedTesting, setSpeedTesting] = useState(false);
   const [speedTest, setSpeedTest] = useState<AdbSpeedTestResult | null>(null);
   const [ftpSpeedTesting, setFtpSpeedTesting] = useState(false);
@@ -2540,7 +2694,7 @@ function Settings({ report, advanced, appBuild }: { report: (message: string, ty
   async function runAdbSpeedTest() {
     setSpeedTesting(true);
     try {
-      const result = await api.adbSpeedTest();
+      const result = await liveSpeed.measure(api.adbSpeedTest);
       setSpeedTest(result);
       report(`ADB transfer test: ${bytes(result.bytes_per_second)}/s`);
     } catch (error) {
@@ -2552,7 +2706,7 @@ function Settings({ report, advanced, appBuild }: { report: (message: string, ty
   async function runFtpSpeedTest() {
     setFtpSpeedTesting(true);
     try {
-      const result = await api.ftpSpeedTest(ftpTestSettings());
+      const result = await liveSpeed.measure((id) => api.ftpSpeedTest(ftpTestSettings(), id));
       setFtpSpeedTest(result);
       report(`FTP upload test: ${bytes(result.upload_bytes_per_second)}/s`);
     } catch (error) {
@@ -2604,7 +2758,8 @@ function Settings({ report, advanced, appBuild }: { report: (message: string, ty
             <label>FTP destination<input value={form.ftp_destination_root} onChange={(event) => update("ftp_destination_root", event.target.value)} placeholder="/DCIM/Camera/PixelRelay" /></label>
             <div className="connection-speed-test ftp-speed-test">
               <div><strong>FTP connectivity and speed</strong><small>Tests the values currently entered above without saving them. It uploads a disposable 32 MiB non-media file, downloads it for SHA-256 verification, and removes both copies.</small></div>
-              <button type="button" className="secondary small" disabled={ftpSpeedTesting || saving} onClick={() => void runFtpSpeedTest()}>{ftpSpeedTesting ? "Testing…" : "Test FTP server"}</button>
+              <button type="button" className="secondary small" disabled={ftpSpeedTesting || speedTesting || saving} onClick={() => void runFtpSpeedTest()}>{ftpSpeedTesting ? "Testing…" : "Test FTP server"}</button>
+              {ftpSpeedTesting && <LiveSpeedReading sample={liveSpeed.sample} />}
               {ftpSpeedTest && <div className="speed-test-result ftp-speed-test-result">
                 <span><small>FTP upload</small><b>{bytes(ftpSpeedTest.upload_bytes_per_second)}/s</b></span>
                 <span><small>Equivalent bit rate</small><b>{ftpSpeedTest.upload_megabits_per_second.toFixed(1)} Mbps</b></span>
@@ -2619,10 +2774,12 @@ function Settings({ report, advanced, appBuild }: { report: (message: string, ty
           <details className="settings-speed-test">
             <summary>ADB Transfer Speed</summary>
             <div className="connection-speed-test">
-              <div><strong>ADB transfer speed</strong><small>Uploads and verifies a disposable 32 MiB non-media file over the saved {settings.connection_mode === "usb" ? "USB ADB" : "network ADB"} control connection, then removes it.</small></div>
-              <button type="button" className="secondary small" disabled={speedTesting} onClick={() => void runAdbSpeedTest()}>{speedTesting ? "Testing…" : "Run speed test"}</button>
+              <div><strong>ADB transfer speed</strong><small>Sends a disposable 32 MiB file to the Pixel and reads it back over {settings.connection_mode === "usb" ? "USB ADB" : "network ADB"} before verifying and removing it.</small></div>
+              <button type="button" className="secondary small" disabled={speedTesting || ftpSpeedTesting} onClick={() => void runAdbSpeedTest()}>{speedTesting ? "Testing…" : "Run speed test"}</button>
+              {speedTesting && <LiveSpeedReading sample={liveSpeed.sample} />}
               {speedTest && <div className="speed-test-result">
-                <span><small>Equivalent bit rate</small><b>{speedTest.megabits_per_second.toFixed(1)} Mbps</b></span>
+                <span><small>Pixel downlink</small><b>{speedTest.megabits_per_second.toFixed(1)} Mbps</b></span>
+                <span><small>Pixel uplink</small><b>{speedTest.pixel_uplink_megabits_per_second.toFixed(1)} Mbps</b></span>
                 <span><small>Test payload</small><b>{bytes(speedTest.size_bytes)} in {speedTest.duration_seconds.toFixed(2)}s</b></span>
                 <span><small>Integrity</small><b>{speedTest.checksum_verified && speedTest.temporary_files_removed ? "Verified · cleaned" : "Needs attention"}</b></span>
               </div>}

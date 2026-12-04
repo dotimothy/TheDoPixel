@@ -145,7 +145,10 @@ async def test_ftp_speed_test_uploads_verifies_and_removes_temporary_file(
         ftp_password="secret",
         ftp_destination_root="/DCIM/Camera/PixelRelay",
     )
-    result = await FtpTransport(settings).speed_test(1024**2)
+    samples = []
+    result = await FtpTransport(settings).speed_test(
+        1024**2, progress=lambda *sample: samples.append(sample)
+    )
 
     assert result["connection_mode"] == "ftp"
     assert result["server"] == "pixel.local:2121"
@@ -155,6 +158,11 @@ async def test_ftp_speed_test_uploads_verifies_and_removes_temporary_file(
     assert result["verified_bytes_per_second"] > 0
     assert result["checksum_verified"] is True
     assert result["temporary_files_removed"] is True
+    assert [sample[0] for sample in samples] == [
+        "preparing", "downlink", "downlink", "uplink", "uplink", "cleaning",
+    ]
+    assert samples[2][1:3] == samples[4][1:3] == (1024**2, 1024**2)
+    assert samples[2][3] > 0 and samples[4][3] > 0
     assert not FakeFtp.files
     assert not list(tmp_path.glob(".ftp-speedtest-*"))
 

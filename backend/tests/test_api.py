@@ -1190,15 +1190,90 @@ def test_adb_speed_test_reports_current_connection_and_releases_worker(
     assert app.state.worker.maintenance_reason is None
 
 
+def test_speed_test_publishes_progress_for_the_requested_test_id(tmp_path, monkeypatch) -> None:
+    app = configured_app(tmp_path)
+    test_id = "2c32c5d2-e33f-4805-a2cf-563d5df93f7f"
+    samples = []
+
+    async def speed_test(*, progress) -> dict:
+        progress("downlink", 1024, 2048, 4.5)
+        return {
+            "connection_mode": "usb",
+            "serial": "USB",
+            "size_bytes": 2048,
+            "duration_seconds": 1,
+            "bytes_per_second": 2048,
+            "megabits_per_second": 0.016384,
+            "checksum_verified": True,
+            "temporary_files_removed": True,
+        }
+
+    async def publish(kind, payload):
+        if kind == "speed_test":
+            samples.append(payload)
+
+    monkeypatch.setattr(app.state.adb, "speed_test", speed_test)
+    monkeypatch.setattr(app.state.events, "publish", publish)
+    with TestClient(app) as client:
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"username": "admin", "password": "a secure local password"},
+        )
+        response = client.post(
+            "/api/v1/device/adb-speed-test",
+            params={"test_id": test_id},
+            headers={"X-CSRF-Token": login.json()["csrf_token"]},
+        )
+
+    assert response.status_code == 200
+    assert samples == [{
+        "test_id": test_id, "phase": "downlink", "transferred_bytes": 1024,
+        "total_bytes": 2048, "mbps": 4.5,
+    }]
+    assert app.state.worker.maintenance_reason is None
+
+
+def test_internet_speed_test_runs_on_idle_pixel_and_releases_worker(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    app = configured_app(tmp_path)
+
+    async def internet_speed_test() -> dict:
+        assert app.state.worker.maintenance_reason == "internet_speed_test"
+        return {
+            "server": "speed.cloudflare.com",
+            "size_bytes": 8 * 1024**2,
+            "download_megabits_per_second": 80,
+            "upload_megabits_per_second": 16,
+        }
+
+    monkeypatch.setattr(app.state.adb, "internet_speed_test", internet_speed_test)
+    with TestClient(app) as client:
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"username": "admin", "password": "a secure local password"},
+        )
+        headers = {"X-CSRF-Token": login.json()["csrf_token"]}
+        app.state.worker.maintenance_reason = "adb_speed_test"
+        endpoint = "/api/v1/device/internet-speed-test"
+        assert client.post(endpoint, headers=headers).status_code == 409
+        app.state.worker.maintenance_reason = None
+        response = client.post(endpoint, headers=headers)
+
+    assert response.status_code == 200
+    assert response.json()["upload_megabits_per_second"] == 16
+    assert app.state.worker.maintenance_reason is None
+
+
 def test_ftp_speed_test_reports_upload_and_verification_and_releases_worker(
     tmp_path: Path,
     monkeypatch,
 ) -> None:
     app = configured_app(tmp_path)
 
-    received: list[dict] = []
+    received: list[dict | None] = []
 
-    async def ftp_speed_test(overrides: dict) -> dict:
+    async def ftp_speed_test(overrides: dict | None) -> dict:
         received.append(overrides)
         return {
             "connection_mode": "ftp",
@@ -1233,8 +1308,13 @@ def test_ftp_speed_test_reports_upload_and_verification_and_releases_worker(
                 "ftp_destination_root": "/DCIM/Camera/PixelRelay",
             },
         )
+        saved_response = client.post(
+            "/api/v1/device/ftp-speed-test",
+            headers={"X-CSRF-Token": login.json()["csrf_token"]},
+        )
 
     assert response.status_code == 200
+    assert saved_response.status_code == 200
     assert response.json()["connection_mode"] == "ftp"
     assert response.json()["upload_bytes_per_second"] == 16 * 1024**2
     assert response.json()["checksum_verified"] is True
@@ -1245,7 +1325,8 @@ def test_ftp_speed_test_reports_upload_and_verification_and_releases_worker(
             "ftp_username": "pixel",
             "ftp_password": "draft-secret",
             "ftp_destination_root": "/DCIM/Camera/PixelRelay",
-        }
+        },
+        None,
     ]
     assert app.state.worker.maintenance_reason is None
 
