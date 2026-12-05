@@ -1788,29 +1788,67 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             worker.maintenance_reason = None
             worker.wake()
 
+    internet_test_lock = asyncio.Lock()
+
     @router.post("/device/internet-speed-test")
-    async def internet_speed_test(user: MutatingUser, test_id: uuid.UUID | None = None) -> dict:
-        if worker.active_batch_id or worker.maintenance_reason:
+    async def internet_speed_test(
+        request: Request,
+        user: MutatingUser,
+        test_id: uuid.UUID | None = None,
+        wait_for_idle: bool = False,
+    ) -> dict:
+        if internet_test_lock.locked():
             raise DomainError(
                 "device_busy",
-                "Wait for active Pixel work to finish before running an internet speed test",
+                "An internet speed test is already waiting or running",
                 status_code=409,
             )
-        worker.maintenance_reason = "internet_speed_test"
-        try:
-            if test_id:
-                result = await adb.internet_speed_test(progress=publish_speed_progress(test_id))
-            else:
-                result = await adb.internet_speed_test()
-            db.audit(
-                "device.internet_speed_test_completed", "device", None, user["user_id"], result
-            )
-            return result
-        except AdbError as exc:
-            raise DomainError(exc.code, str(exc), status_code=409) from exc
-        finally:
-            worker.maintenance_reason = None
-            worker.wake()
+        async with internet_test_lock:
+            progress = publish_speed_progress(test_id) if test_id else None
+            if worker.active_batch_id or worker.maintenance_reason:
+                if not wait_for_idle:
+                    raise DomainError(
+                        "device_busy",
+                        "Wait for active Pixel work to finish before running an internet "
+                        "speed test",
+                        status_code=409,
+                    )
+                if progress:
+                    progress("waiting_for_idle", None, None, None)
+                try:
+                    async with asyncio.timeout(120):
+                        idle_samples = 0
+                        while idle_samples < 3:
+                            if await request.is_disconnected():
+                                raise HTTPException(499, "Speed test request closed")
+                            if worker.active_batch_id or worker.maintenance_reason:
+                                idle_samples = 0
+                            else:
+                                idle_samples += 1
+                            if idle_samples < 3:
+                                await asyncio.sleep(0.25)
+                except TimeoutError as exc:
+                    raise DomainError(
+                        "device_busy",
+                        "The Pixel is still busy after two minutes. Try again when work finishes.",
+                        status_code=409,
+                    ) from exc
+
+            worker.maintenance_reason = "internet_speed_test"
+            try:
+                result = (
+                    await adb.internet_speed_test(progress=progress)
+                    if progress else await adb.internet_speed_test()
+                )
+                db.audit(
+                    "device.internet_speed_test_completed", "device", None, user["user_id"], result
+                )
+                return result
+            except AdbError as exc:
+                raise DomainError(exc.code, str(exc), status_code=409) from exc
+            finally:
+                worker.maintenance_reason = None
+                worker.wake()
 
     @router.post("/device/ftp-connection-test")
     async def ftp_connection_test(

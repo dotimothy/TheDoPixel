@@ -1265,6 +1265,58 @@ def test_internet_speed_test_runs_on_idle_pixel_and_releases_worker(
     assert app.state.worker.maintenance_reason is None
 
 
+def test_internet_speed_test_can_wait_without_interrupting_active_work(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    app = configured_app(tmp_path)
+    worker = app.state.worker
+    worker.active_batch_id = "current-batch"
+    waiting = threading.Event()
+    responses = []
+
+    async def publish(kind, payload):
+        if kind == "speed_test" and payload["phase"] == "waiting_for_idle":
+            waiting.set()
+
+    async def run_test(*, progress):
+        assert progress is not None
+        assert worker.active_batch_id is None
+        assert worker.maintenance_reason == "internet_speed_test"
+        return {"download_megabits_per_second": 80, "upload_megabits_per_second": 16}
+
+    monkeypatch.setattr(app.state.events, "publish", publish)
+    monkeypatch.setattr(app.state.adb, "internet_speed_test", run_test)
+    with TestClient(app) as client:
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"username": "admin", "password": "a secure local password"},
+        )
+        headers = {"X-CSRF-Token": login.json()["csrf_token"]}
+        endpoint = "/api/v1/device/internet-speed-test"
+        params = {
+            "test_id": "2c32c5d2-e33f-4805-a2cf-563d5df93f7f",
+            "wait_for_idle": "true",
+        }
+        request = threading.Thread(target=lambda: responses.append(
+            client.post(endpoint, params=params, headers=headers)
+        ))
+        request.start()
+        try:
+            assert waiting.wait(timeout=5)
+            assert worker.active_batch_id == "current-batch"
+            assert worker.maintenance_reason is None
+            assert not responses
+            assert client.post(endpoint, params=params, headers=headers).status_code == 409
+        finally:
+            worker.active_batch_id = None
+            request.join(timeout=5)
+
+    assert not request.is_alive()
+    assert [response.status_code for response in responses] == [200]
+    assert responses[0].json()["upload_megabits_per_second"] == 16
+    assert worker.maintenance_reason is None
+
+
 def test_ftp_speed_test_reports_upload_and_verification_and_releases_worker(
     tmp_path: Path,
     monkeypatch,

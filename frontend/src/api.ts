@@ -125,8 +125,14 @@ export const api = {
     }),
   adbSpeedTest: (testId?: string) =>
     request<AdbSpeedTestResult>(speedTestPath("/device/adb-speed-test", testId), { method: "POST" }),
-  internetSpeedTest: (testId?: string) =>
-    request<InternetSpeedTestResult>(speedTestPath("/device/internet-speed-test", testId), { method: "POST" }),
+  internetSpeedTest: (testId?: string, signal?: AbortSignal) =>
+    request<InternetSpeedTestResult>(
+      `/device/internet-speed-test?${new URLSearchParams({
+        wait_for_idle: "true",
+        ...(testId ? { test_id: testId } : {}),
+      })}`,
+      { method: "POST", signal },
+    ),
   ftpConnectionTest: (settings: {
     ftp_host: string;
     ftp_port: number;

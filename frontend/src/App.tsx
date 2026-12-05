@@ -1163,6 +1163,7 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
 }
 
 const speedPhases = {
+  waiting_for_idle: "Waiting for Pixel work to finish",
   preparing: "Preparing test",
   downlink: "Sending to Pixel",
   uplink: "Reading from Pixel",
@@ -1242,6 +1243,8 @@ function LiveSpeedReading({ sample }: { sample: SpeedSample | null }) {
 
 function PixelSpeedTests({ transferring }: { transferring: boolean }) {
   const live = useLiveSpeedTest();
+  const testRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => testRequest.current?.abort(), []);
   const [running, setRunning] = useState<string | null>(null);
   const [testError, setTestError] = useState("");
   const [results, setResults] = useState<Record<string, { downlink: number; uplink: number }>>({});
@@ -1268,8 +1271,8 @@ function PixelSpeedTests({ transferring }: { transferring: boolean }) {
     {
       name: "Internet",
       description: "From the Pixel to Cloudflare over HTTPS. Uses 16 MiB of internet data.",
-      run: async (id: string) => {
-        const result = await api.internetSpeedTest(id);
+      run: async (id: string, signal?: AbortSignal) => {
+        const result = await api.internetSpeedTest(id, signal);
         return {
           downlink: result.download_megabits_per_second,
           uplink: result.upload_megabits_per_second,
@@ -1279,14 +1282,20 @@ function PixelSpeedTests({ transferring }: { transferring: boolean }) {
   ];
 
   async function runTest(test: (typeof tests)[number]) {
+    if (testRequest.current) return;
+    const controller = new AbortController();
+    testRequest.current = controller;
     setRunning(test.name);
     setTestError("");
     try {
-      const result = await live.measure(test.run);
+      const result = await live.measure((id) => test.run(id, controller.signal));
       setResults((current) => ({ ...current, [test.name]: result }));
     } catch (error) {
-      setTestError(error instanceof Error ? error.message : `${test.name} speed test failed`);
+      if (!controller.signal.aborted) {
+        setTestError(error instanceof Error ? error.message : `${test.name} speed test failed`);
+      }
     } finally {
+      testRequest.current = null;
       setRunning(null);
     }
   }
@@ -1294,13 +1303,13 @@ function PixelSpeedTests({ transferring }: { transferring: boolean }) {
   return <div className="pixel-speed-tests" role="group" aria-label="Pixel speed tests">
     <div className="pixel-speed-heading">
       <strong>Speed Tests</strong>
-      {transferring && <small>Available after the active batch</small>}
+      {transferring && <small>ADB and FTP need an idle Pixel. Internet can wait.</small>}
     </div>
     <div className="pixel-speed-options">
       {tests.map((test) => {
         const result = results[test.name];
         return <div key={test.name}>
-          <button type="button" className="secondary small" aria-label={`Test ${test.name} speed`} title={test.description} disabled={transferring || running !== null} onClick={() => void runTest(test)}>
+          <button type="button" className="secondary small" aria-label={`Test ${test.name} speed`} title={test.description} disabled={(transferring && test.name !== "Internet") || running !== null} onClick={() => void runTest(test)}>
             {running === test.name ? "Testing…" : test.name}
           </button>
           <div className="pixel-speed-reading" aria-live="polite">
@@ -1310,6 +1319,9 @@ function PixelSpeedTests({ transferring }: { transferring: boolean }) {
       })}
     </div>
     {running && <LiveSpeedReading sample={live.sample} />}
+    {live.sample?.phase === "waiting_for_idle" && (
+      <button type="button" className="secondary small" onClick={() => testRequest.current?.abort()}>Cancel Waiting</button>
+    )}
     {testError && <p className="speed-test-error" role="alert">{testError}</p>}
   </div>;
 }

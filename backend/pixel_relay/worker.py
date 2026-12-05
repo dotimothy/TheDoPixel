@@ -206,6 +206,8 @@ class RelayWorker:
                     await self.refresh_device()
                 except Exception:
                     logger.exception("Initial storage-capacity refresh failed")
+                if self.maintenance_reason:
+                    continue
             item = self.repository.next_work_item(
                 available_bytes=self.available_transfer_bytes(),
                 batch_id=(self.queue_drain_batch_id if self.queue_mode == "draining" else None),
