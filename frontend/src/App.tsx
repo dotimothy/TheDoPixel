@@ -863,6 +863,7 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
   const googleStorage = useGoogleStorage();
   const adbPortInitialized = useRef(false);
   const deviceDialog = useRef<HTMLDialogElement>(null);
+  const googleDialog = useRef<HTMLDialogElement>(null);
   const queueDialog = useRef<HTMLDialogElement>(null);
   const networkDetails = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -1068,10 +1069,10 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
       <div className="home-fit-actions" role="group" aria-label="Home actions">
         <button type="button" className="secondary" aria-haspopup="dialog" onClick={() => openDeviceDetails()}><Icons.phone aria-hidden="true" /> <span>Device Details</span></button>
         <button type="button" className="secondary" aria-haspopup="dialog" onClick={() => openDeviceDetails(true)}><Icons.network aria-hidden="true" /> <span>Pixel Network</span></button>
-        <a className="secondary home-fit-photos-link" href="https://photos.google.com/" target="_blank" rel="noreferrer" aria-label="Open Google Photos" aria-describedby={googleStorage.photosUsage ? "home-photos-quota" : undefined}>
+        <button type="button" className="secondary home-fit-google-button" aria-haspopup="dialog" aria-labelledby="home-google-label" aria-describedby={googleStorage.photosUsage ? "home-photos-quota" : undefined} onClick={() => googleDialog.current?.showModal()}>
           <Icons.photosBrand aria-hidden="true" />
-          <span>Google Photos{googleStorage.photosUsage && <small id="home-photos-quota" className="google-storage-shortcut">{googleStorage.photosUsage} of Quota Used</small>}</span>
-        </a>
+          <span><span id="home-google-label">Google Photos &amp; Storage</span>{googleStorage.photosUsage && <small id="home-photos-quota" className="google-storage-shortcut">{googleStorage.photosUsage} of Quota Used</small>}</span>
+        </button>
         <button type="button" className="secondary" aria-haspopup="dialog" onClick={() => queueDialog.current?.showModal()}><Icons.batches aria-hidden="true" /> <span>Up Next ({batches.length})</span></button>
       </div>
 
@@ -1131,7 +1132,6 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
           <span className="panel-kicker">Google Photos Probe</span>
           <h2>{photosProbe.heading}</h2>
           <p>{photosProbe.summary}</p>
-          <GoogleStorage {...googleStorage} />
           <details className="home-fold home-photos">
             <summary>Google Photos Details</summary>
             <div className="probe-grid">
@@ -1142,7 +1142,6 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
               <span>Checked <b title={dateTime(device.observed_at)}>{relativeTime(device.observed_at)}</b></span>
             </div>
           </details>
-          <a className="secondary photos-open" href="https://photos.google.com/" target="_blank" rel="noreferrer"><Icons.photos /> Open Google Photos</a>
         </section>
         <details className="home-fold advanced-only">
           <summary>Device Analytics</summary>
@@ -1153,6 +1152,18 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
         </button>
         <PixelSpeedTests transferring={Boolean(activeBatch)} />
         <footer className="dashboard-footer"><ProductLinks /></footer>
+      </dialog>
+
+      <dialog ref={googleDialog} className="home-fit-dialog" aria-labelledby="home-google-title">
+        <header>
+          <h2 id="home-google-title">Google Photos &amp; Storage</h2>
+          <button type="button" className="secondary small" onClick={() => googleDialog.current?.close()}>Close</button>
+        </header>
+        <div className="google-services-links" role="group" aria-label="Google Services">
+          <a className="secondary" href="https://photos.google.com/" target="_blank" rel="noreferrer"><Icons.photosBrand aria-hidden="true" /> Open Google Photos</a>
+          <a className="secondary" href="https://one.google.com/storage" target="_blank" rel="noreferrer"><Icons.storage aria-hidden="true" /> Open Google One Storage</a>
+        </div>
+        <GoogleStorage {...googleStorage} />
       </dialog>
 
       <dialog ref={queueDialog} className="home-fit-dialog" aria-labelledby="home-upcoming-title">

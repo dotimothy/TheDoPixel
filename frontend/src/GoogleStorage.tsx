@@ -76,8 +76,8 @@ export function GoogleStorage({ snapshot, save, photosUsage }: ReturnType<typeof
   }
 
   return (
-    <details className="home-fold google-storage">
-      <summary>{photosUsage ? `Google Storage · ${photosUsage} Used by Photos` : "Google Storage Quota"}</summary>
+    <section className="panel google-storage" aria-labelledby="google-storage-title">
+      <h3 id="google-storage-title">Google Storage Quota</h3>
       <div className="google-storage-content">
         {snapshot && (
           <div className="google-storage-usage">
@@ -94,10 +94,9 @@ export function GoogleStorage({ snapshot, save, photosUsage }: ReturnType<typeof
           </div>
         )}
         <p>Use the same Google account as the Pixel. Enter the usage from Google One to keep a record in this browser.</p>
-        <div className="google-storage-actions">
-          <a className="secondary small" href="https://one.google.com/storage" target="_blank" rel="noreferrer">Open Google One</a>
-          {!editing && <button className="secondary small" type="button" onClick={() => setEditing(true)}>{snapshot ? "Update Usage" : "Record Usage"}</button>}
-        </div>
+        {!editing && <div className="google-storage-actions">
+          <button className="secondary small" type="button" onClick={() => setEditing(true)}>{snapshot ? "Update Usage" : "Record Usage"}</button>
+        </div>}
         {editing && (
           <form className="google-storage-form" onSubmit={submit}>
             <label>Google Photos Used (GB)<input name="photos" type="number" min="0" step="any" inputMode="decimal" required defaultValue={snapshot?.photos} /></label>
@@ -112,6 +111,6 @@ export function GoogleStorage({ snapshot, save, photosUsage }: ReturnType<typeof
           </form>
         )}
       </div>
-    </details>
+    </section>
   );
 }
