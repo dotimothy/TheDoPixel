@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { api, ApiError } from "./api";
 import { batchProgress, bytes, dateTime, duration, googlePhotosBatchDateSearch, label, mediaScanProgress, parentFolderName, pathBaseName, relativeTime, shortPath, sourceRelativeFolder, storageUtilization } from "./format";
 import { Icons } from "./Icons";
+import { GoogleStorage, useGoogleStorage } from "./GoogleStorage";
 import softwareLicense from "../../LICENSE?raw";
 import type {
   AuditEntry,
@@ -859,6 +860,7 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
   const [restartingAdbServer, setRestartingAdbServer] = useState(false);
   const [enablingNetworkAdb, setEnablingNetworkAdb] = useState(false);
   const [adbPort, setAdbPort] = useState("5555");
+  const googleStorage = useGoogleStorage();
   const adbPortInitialized = useRef(false);
   const deviceDialog = useRef<HTMLDialogElement>(null);
   const queueDialog = useRef<HTMLDialogElement>(null);
@@ -1066,7 +1068,10 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
       <div className="home-fit-actions" role="group" aria-label="Home actions">
         <button type="button" className="secondary" aria-haspopup="dialog" onClick={() => openDeviceDetails()}><Icons.phone aria-hidden="true" /> <span>Device Details</span></button>
         <button type="button" className="secondary" aria-haspopup="dialog" onClick={() => openDeviceDetails(true)}><Icons.network aria-hidden="true" /> <span>Pixel Network</span></button>
-        <a className="secondary home-fit-photos-link" href="https://photos.google.com/" target="_blank" rel="noreferrer" aria-label="Open Google Photos"><Icons.photosBrand aria-hidden="true" /> <span>Google Photos</span></a>
+        <a className="secondary home-fit-photos-link" href="https://photos.google.com/" target="_blank" rel="noreferrer" aria-label="Open Google Photos" aria-describedby={googleStorage.photosUsage ? "home-photos-quota" : undefined}>
+          <Icons.photosBrand aria-hidden="true" />
+          <span>Google Photos{googleStorage.photosUsage && <small id="home-photos-quota" className="google-storage-shortcut">{googleStorage.photosUsage} of Quota Used</small>}</span>
+        </a>
         <button type="button" className="secondary" aria-haspopup="dialog" onClick={() => queueDialog.current?.showModal()}><Icons.batches aria-hidden="true" /> <span>Up Next ({batches.length})</span></button>
       </div>
 
@@ -1126,6 +1131,7 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
           <span className="panel-kicker">Google Photos Probe</span>
           <h2>{photosProbe.heading}</h2>
           <p>{photosProbe.summary}</p>
+          <GoogleStorage {...googleStorage} />
           <details className="home-fold home-photos">
             <summary>Google Photos Details</summary>
             <div className="probe-grid">
