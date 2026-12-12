@@ -1092,6 +1092,35 @@ class Repository:
                 self._add_processing_estimate(row)
         return rows
 
+    def pending_batch_actions(self) -> list[dict[str, Any]]:
+        """List batches ready to verify or clean up while Relay tracks Pixel copies."""
+        return self.db.fetchall(
+            """
+            SELECT batches.id, batches.name, COUNT(*) AS pixel_copy_count,
+              SUM(batch_items.transfer_total_bytes) AS pixel_copy_bytes,
+              CASE WHEN batches.confirmed_at IS NULL THEN 'verify' ELSE 'cleanup' END AS action
+            FROM batch_items
+            JOIN batches ON batches.id=batch_items.batch_id
+            WHERE batches.cancelled_at IS NULL AND batches.purged_at IS NULL
+              AND (
+                (batch_items.state=? AND batches.confirmed_at IS NULL)
+                OR (batch_items.state=? AND batches.confirmed_at IS NOT NULL)
+              )
+            GROUP BY batches.id, batch_items.state
+            HAVING NOT EXISTS (
+              SELECT 1 FROM batch_items AS other
+              WHERE other.batch_id=batches.id AND other.state<>batch_items.state
+                AND (batches.confirmed_at IS NULL OR other.state<>?)
+            )
+            ORDER BY batches.confirmed_at IS NOT NULL, batches.created_at DESC, batches.id
+            """,
+            (
+                ItemState.AWAITING_BACKUP_CONFIRMATION,
+                ItemState.CONFIRMED_BACKED_UP,
+                ItemState.PURGED_FROM_PIXEL,
+            ),
+        )
+
     def list_backed_up_items(self, *, limit: int = 250, offset: int = 0) -> dict[str, Any]:
         """Enumerate unique content covered by an explicit backup confirmation."""
         raw_extensions = sorted(self.settings.raw_extensions)

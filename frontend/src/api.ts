@@ -99,6 +99,8 @@ export const api = {
   logout: () => request<{ ok: true }>("/auth/logout", { method: "POST" }),
   shutdownServer: () =>
     request<{ shutdown_requested: true }>("/server/shutdown", { method: "POST" }),
+  restartServer: () =>
+    request<{ restarting: true }>("/server/restart", { method: "POST" }),
   dashboard: () => request<Dashboard>("/dashboard"),
   stopQueue: () => request<QueueSummary>("/queue/stop", { method: "POST" }),
   startQueue: () => request<QueueSummary>("/queue/start", { method: "POST" }),
@@ -356,7 +358,7 @@ export const api = {
       body: JSON.stringify({ acknowledgement: "I verified this batch in Google Photos" })
     }),
   purgeBatch: (id: string) =>
-    request<Batch>(`/batches/${id}/purge`, {
+    request<Batch & { purged_bytes?: number; purged_file_count?: number }>(`/batches/${id}/purge`, {
       method: "POST"
     }),
   audit: () => request<AuditEntry[]>("/audit"),

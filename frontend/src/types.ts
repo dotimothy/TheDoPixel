@@ -430,11 +430,20 @@ export interface QueueSummary {
   active_batch_id?: string | null;
 }
 
+export interface BatchActionReminder {
+  id: string;
+  name: string;
+  pixel_copy_count: number;
+  pixel_copy_bytes?: number;
+  action: "verify" | "cleanup";
+}
+
 export interface Dashboard {
   device: Device;
   queue: QueueSummary;
   active_batch?: Batch | null;
   batches: Batch[];
+  batch_actions?: BatchActionReminder[];
   sources: SourceRoot[];
 }
 

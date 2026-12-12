@@ -1731,8 +1731,9 @@ def parse_connectivity(output: str) -> dict[str, Any]:
     )
     gateway = match(r"(?:0\.0\.0\.0/0|::/0)\s*->\s*([^\s,\]]+)")
     capabilities = match(r"Capabilities:\s*([^\s\]]+)") or ""
+    network_type = match(r"\btype:\s*([A-Za-z][A-Za-z0-9_-]*)")
     return {
-        "network_type": match(r"type:\s*([A-Z]+)"),
+        "network_type": network_type.upper() if network_type else None,
         "interface": match(r"InterfaceName:\s*([^\s]+)"),
         "addresses": addresses,
         "gateway": gateway,

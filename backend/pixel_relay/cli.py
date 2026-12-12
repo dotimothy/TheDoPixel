@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
 from types import FrameType
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 import uvicorn
@@ -463,9 +463,10 @@ def serve(
         if not server.restart_requested:
             close_dashboard_tabs(bind_host, bind_port)
     if server.restart_requested:
+        restart_args = [arg for arg in sys.argv[1:] if arg not in {"--browser", "--no-browser"}]
         os.execv(
             sys.executable,
-            [sys.executable, "-m", "pixel_relay.cli", *sys.argv[1:]],
+            [sys.executable, "-m", "pixel_relay.cli", *restart_args, "--no-browser"],
         )
 
 
@@ -683,7 +684,34 @@ def source_scan(
 ) -> None:
     """Run an on-demand recursive scan."""
     db, repository, _auth = services()
-    result = repository.scan_root(root_id, full_verify=full_verify)
+    last_phase = ""
+    last_report_at = 0.0
+
+    def report_progress(progress: dict[str, Any]) -> None:
+        nonlocal last_phase, last_report_at
+        phase = progress["phase"]
+        now = time.monotonic()
+        if phase == last_phase and now - last_report_at < 2:
+            return
+        last_phase, last_report_at = phase, now
+
+        if phase == "enumerating":
+            message = f"Scanning folders: {progress['examined']:,} files examined"
+        elif phase == "hashing":
+            processed, total = progress["processed"], progress["total"]
+            percent = f" ({processed / total:.0%})" if total else ""
+            message = f"Checking media: {processed:,}/{total:,} files{percent}"
+        elif phase == "saving":
+            message = "Saving scan results"
+        else:
+            message = (
+                f"Scan complete: {progress['discovered']:,} media found, "
+                f"{progress['cached']:,} cached, {progress['hashed']:,} hashed, "
+                f"{progress['skipped']:,} issues"
+            )
+        typer.echo(f"Source {root_id} · {message}", err=True)
+
+    result = repository.scan_root(root_id, progress=report_progress, full_verify=full_verify)
     db.audit(
         "source.scan_cli",
         "source_root",
@@ -707,6 +735,9 @@ def set_storage_uuid(uuid: str) -> None:
     from .adb import SAFE_UUID
 
     value = uuid.strip()
+    if value.lower() in {"null", "none"}:
+        typer.echo("Enter the UUID of the adopted primary storage", err=True)
+        raise typer.Exit(2)
     if not value or not SAFE_UUID.fullmatch(value):
         typer.echo("UUID contains invalid characters", err=True)
         raise typer.Exit(2)

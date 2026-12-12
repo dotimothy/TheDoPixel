@@ -792,6 +792,8 @@ class RelayWorker:
         if purge_items:
             with contextlib.suppress(Exception):
                 await self.refresh_device()
+        result["purged_bytes"] = sum(item["transfer_total_bytes"] for item in purge_items)
+        result["purged_file_count"] = len(purge_items)
         await self.events.publish("batch", {"batch_id": batch_id, "action": "purge"})
         logger.info(
             "Pixel batch purge finished",

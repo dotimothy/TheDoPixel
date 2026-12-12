@@ -10,6 +10,7 @@ import type {
   BackedUpInventory,
   BackedUpItem,
   Batch,
+  BatchActionReminder,
   BatchItem,
   BatchPlan,
   Dashboard,
@@ -239,7 +240,7 @@ function DashboardApp() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [serverStopped, setServerStopped] = useState(false);
   const [serverRestarting, setServerRestarting] = useState(false);
-  const [shuttingDown, setShuttingDown] = useState(false);
+  const [serverAction, setServerAction] = useState<"restart" | "shutdown" | null>(null);
   const [fullscreen, setFullscreen] = useState(Boolean(document.fullscreenElement));
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(
@@ -252,6 +253,7 @@ function DashboardApp() {
   const [showNotificationPrompt, setShowNotificationPrompt] = useState(false);
   const [showQuickStart, setShowQuickStart] = useState(false);
   const readyBatches = useRef<Set<string> | null>(null);
+  const promptedBatchActions = useRef(new Set<string>());
   const stalledBatches = useRef<Set<string> | null>(null);
   const quickStartChecked = useRef(false);
   const visibleNav = uiMode === "advanced" ? nav : nav.filter(({ id }) => id !== "audit");
@@ -335,10 +337,27 @@ function DashboardApp() {
 
   useEffect(() => {
     void api.health().then(setAppBuild).catch(() => undefined);
-    api.me()
-      .then(setUser)
-      .catch(() => setUser(null))
-      .finally(() => setChecking(false));
+    const startedAt = performance.now();
+    let splashTimer: number | undefined;
+    let cancelled = false;
+
+    function finishSessionCheck(session: User | null) {
+      if (cancelled) return;
+      setUser(session);
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const remaining = 480 - (performance.now() - startedAt);
+      if (!session && !reduceMotion && remaining > 0) {
+        splashTimer = window.setTimeout(() => setChecking(false), remaining);
+      } else {
+        setChecking(false);
+      }
+    }
+
+    void api.me().then(finishSessionCheck, () => finishSessionCheck(null));
+    return () => {
+      cancelled = true;
+      window.clearTimeout(splashTimer);
+    };
   }, []);
 
   useEffect(() => {
@@ -552,15 +571,21 @@ function DashboardApp() {
     setTab(nextTab);
   }
 
-  async function shutdownServer() {
-    if (!window.confirm("Shut down TheDoPixel server? Active transfers will stop safely and can resume after restart.")) return;
-    setShuttingDown(true);
+  async function manageServer(action: "restart" | "shutdown") {
+    const restarting = action === "restart";
+    const confirmation = restarting
+      ? "Restart TheDoPixel? Active transfers will pause and can resume once the server is back."
+      : "Shut down TheDoPixel server? Active transfers will stop safely and can resume after restart.";
+    if (!window.confirm(confirmation)) return;
+    setServerAction(action);
     try {
-      await api.shutdownServer();
+      if (restarting) await api.restartServer();
+      else await api.shutdownServer();
+      setServerRestarting(restarting);
       setServerStopped(true);
     } catch (error) {
-      setShuttingDown(false);
-      report(error instanceof Error ? error.message : "Could not shut down the server", "bad");
+      setServerAction(null);
+      report(error instanceof Error ? error.message : restarting ? "Could not restart the server" : "Could not shut down the server", "bad");
     }
   }
 
@@ -569,7 +594,7 @@ function DashboardApp() {
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark"><span /><span /><span /><span /></div>
-          <div><strong>TheDoPixel</strong><small>Media Appliance</small></div>
+          <div><strong>TheDoPixel:</strong> <small>Backup Relay</small></div>
         </div>
         <nav>
           {visibleNav.map(({ id, label: navLabel, icon: NavIcon }) => (
@@ -588,7 +613,10 @@ function DashboardApp() {
       </aside>
       <main>
         <header className="topbar">
-          <button className="mobile-brand" aria-label="TheDoPixel home" onClick={() => setTab("overview")}><span className="brand-mark mini" aria-hidden="true"><span /><span /><span /><span /></span> TheDoPixel</button>
+          <button className="mobile-brand" aria-label="TheDoPixel: Backup Relay home" onClick={() => setTab("overview")}>
+            <span className="brand-mark mini" aria-hidden="true"><span /><span /><span /><span /></span>
+            <span>TheDoPixel: <small>Backup Relay</small></span>
+          </button>
           <div className="top-actions">
             <span className="secure-label">Private Network</span>
             <div className="ui-mode-toggle" role="group" aria-label="Interface detail level">
@@ -598,12 +626,13 @@ function DashboardApp() {
             <button
               className="top-action-button guide-button"
               type="button"
-              aria-label="Open first-time guide"
-              title="Open first-time guide"
+              aria-label="Quick Start"
+              title="Quick Start"
+              aria-haspopup="dialog"
               onClick={() => setShowQuickStart(true)}
             >
-              <Icons.help />
-              <span>Quick start</span>
+              <Icons.help aria-hidden="true" />
+              <span>Quick Start</span>
             </button>
             <button
               className={`top-action-button notification-button ${notificationPermission === "granted" ? "enabled" : ""}`}
@@ -638,15 +667,26 @@ function DashboardApp() {
               <span>{fullscreen ? "Exit" : "Fullscreen"}</span>
             </button>
             <button
+              className="top-action-button"
+              type="button"
+              aria-label="Restart dashboard"
+              title="Restart dashboard"
+              disabled={serverAction !== null}
+              onClick={() => void manageServer("restart")}
+            >
+              <Icons.refresh aria-hidden="true" className={serverAction === "restart" ? "spin" : undefined} />
+              <span>{serverAction === "restart" ? "Restarting…" : "Restart"}</span>
+            </button>
+            <button
               className="top-action-button shutdown-button"
               type="button"
               aria-label="Shut down server"
               title="Shut down server"
-              disabled={shuttingDown}
-              onClick={() => void shutdownServer()}
+              disabled={serverAction !== null}
+              onClick={() => void manageServer("shutdown")}
             >
               <Icons.power />
-              <span>{shuttingDown ? "Stopping…" : "Shut down"}</span>
+              <span>{serverAction === "shutdown" ? "Stopping…" : "Shut down"}</span>
             </button>
             <span className="avatar">{user.username.slice(0, 2).toUpperCase()}</span>
           </div>
@@ -659,8 +699,15 @@ function DashboardApp() {
           ))}
         </div>
         <section key={tab} className="dashboard-scroll" aria-label="Dashboard content" tabIndex={0}>
-          <div className="content">
-            {tab === "overview" && <Overview dashboard={dashboard} refresh={refreshDashboard} report={report} openBatch={openBatch} />}
+          <div className={`content ${tab}-content`}>
+            {tab === "overview" && <Overview
+              dashboard={dashboard}
+              refresh={refreshDashboard}
+              report={report}
+              openBatch={openBatch}
+              promptedBatchActions={promptedBatchActions.current}
+              allowBatchPopup={!showQuickStart && !showNotificationPrompt}
+            />}
             {tab === "batches" && <Batches queue={dashboard?.queue} refreshQueue={refreshDashboard} report={report} requestedBatchId={requestedBatchId} batchRequestHandled={() => setRequestedBatchId(null)} />}
             {tab === "sources" && <Sources report={report} />}
             {tab === "audit" && <Audit />}
@@ -711,11 +758,17 @@ function DashboardApp() {
 }
 
 function BootScreen() {
-  return <div className="boot"><div className="brand-mark hero"><span /><span /><span /><span /></div><p>Starting TheDoPixel…</p></div>;
+  return (
+    <main className="boot startup-splash">
+      <div className="brand-mark hero" aria-hidden="true"><span /><span /><span /><span /></div>
+      <h1>TheDoPixel</h1>
+      <p role="status">Loading Backup Relay</p>
+    </main>
+  );
 }
 
 function ServerStoppedScreen({ restarting }: { restarting: boolean }) {
-  return <div className="boot stopped-screen"><div className="brand-mark hero"><span /><span /><span /><span /></div><h1>{restarting ? "Installing update…" : "TheDoPixel stopped"}</h1><p>{restarting ? "The server is restarting automatically. This page will reconnect when it is ready." : "This tab can be closed. Restart the server and reload to reconnect."}</p></div>;
+  return <div className="boot stopped-screen"><div className="brand-mark hero"><span /><span /><span /><span /></div><h1>{restarting ? "Restarting TheDoPixel…" : "TheDoPixel stopped"}</h1><p>{restarting ? "This page will reconnect when the server is ready." : "This tab can be closed. Restart the server and reload to reconnect."}</p></div>;
 }
 
 function ProductLinks({ current }: { current?: "about" | "license" }) {
@@ -824,7 +877,7 @@ function QueueControl({ queue, activeBatch, refresh, report }: { queue?: QueueSu
     ? "Queue stopped"
     : draining
       ? "Stopping after current batch"
-      : "Queue running";
+      : "Queue Running";
   const detail = stopped
     ? "No queued batch will start until you resume the queue."
     : draining
@@ -855,7 +908,14 @@ function QueueControl({ queue, activeBatch, refresh, report }: { queue?: QueueSu
   </section>;
 }
 
-function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashboard | null; refresh: () => Promise<void>; report: (message: string, type?: Notice["type"]) => void; openBatch: (batchId: string) => void }) {
+function Overview({ dashboard, refresh, report, openBatch, promptedBatchActions, allowBatchPopup }: {
+  dashboard: Dashboard | null;
+  refresh: () => Promise<void>;
+  report: (message: string, type?: Notice["type"]) => void;
+  openBatch: (batchId: string) => void;
+  promptedBatchActions: Set<string>;
+  allowBatchPopup: boolean;
+}) {
   const [refreshing, setRefreshing] = useState(false);
   const [restartingAdbServer, setRestartingAdbServer] = useState(false);
   const [enablingNetworkAdb, setEnablingNetworkAdb] = useState(false);
@@ -1032,9 +1092,19 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
     <div className="home-fit">
       <header className="home-fit-header">
         <h1>Pixel Overview</h1>
-        <button type="button" className="secondary small" onClick={refreshDevice} disabled={refreshing}>
-          <Icons.refresh className={refreshing ? "spin" : ""} /> {refreshing ? "Refreshing…" : "Refresh Device"}
-        </button>
+        <div className="home-fit-header-actions">
+          <BatchActionPopup
+            actions={dashboard.batch_actions ?? []}
+            prompted={promptedBatchActions}
+            allowAutomatic={allowBatchPopup}
+            openBatch={openBatch}
+            refresh={refresh}
+            report={report}
+          />
+          <button type="button" className="secondary small" onClick={refreshDevice} disabled={refreshing}>
+            <Icons.refresh className={refreshing ? "spin" : ""} /> {refreshing ? "Refreshing…" : "Refresh Device"}
+          </button>
+        </div>
       </header>
       <section className="panel home-fit-device" aria-label="Pixel status">
         <div className="home-fit-device-id">
@@ -1129,7 +1199,7 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
           </section>
         </details>
         <section className="panel photos-card">
-          <span className="panel-kicker">Google Photos Probe</span>
+          <span className="panel-kicker">Google Photos</span>
           <h2>{photosProbe.heading}</h2>
           <p>{photosProbe.summary}</p>
           <details className="home-fold home-photos">
@@ -1143,6 +1213,7 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
             </div>
           </details>
         </section>
+        <PixelSpeedTests transferring={Boolean(activeBatch)} />
         <details className="home-fold advanced-only">
           <summary>Device Analytics</summary>
           <TelemetryPanel />
@@ -1150,7 +1221,6 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
         <button type="button" className="secondary small advanced-only" onClick={restartAdbServer} disabled={restartingAdbServer}>
           <Icons.refresh className={restartingAdbServer ? "spin" : ""} /> {restartingAdbServer ? "Restarting ADB…" : "Restart ADB Server"}
         </button>
-        <PixelSpeedTests transferring={Boolean(activeBatch)} />
         <footer className="dashboard-footer"><ProductLinks /></footer>
       </dialog>
 
@@ -1177,6 +1247,209 @@ function Overview({ dashboard, refresh, report, openBatch }: { dashboard: Dashbo
       </dialog>
     </div>
   );
+}
+
+type BatchActionResult = {
+  id: string;
+  name: string;
+  error?: string;
+  purgedBytes?: number;
+  purgedFiles?: number;
+};
+
+type BatchActionWork = {
+  key: string | null;
+  action: BatchActionReminder["action"];
+  total: number;
+  plannedBytes: number | null;
+  currentName?: string;
+  results: BatchActionResult[];
+  finished: boolean;
+};
+
+function cleanupSize(value: number): string {
+  const megabytes = value / 1_000_000;
+  if (megabytes > 0 && megabytes < 0.01) return "<0.01 MB";
+  return `${megabytes.toLocaleString(undefined, { maximumFractionDigits: 2 })} MB`;
+}
+
+function BatchCleanupProgress({ work }: { work: BatchActionWork }) {
+  const cleaned = work.results.filter((result) => !result.error);
+  const failures = work.results.length - cleaned.length;
+  const cleanedBytes = cleaned.reduce((total, result) => total + (result.purgedBytes ?? 0), 0);
+  const sizeKnown = cleaned.every((result) => result.purgedBytes !== undefined);
+  return <section className="batch-cleanup-progress" aria-label="Pixel cleanup progress">
+    <div role="status">
+      <strong>{sizeKnown ? `${cleanupSize(cleanedBytes)} cleaned` : "Total size unavailable"}</strong>
+      {work.plannedBytes !== null && !work.finished && <span> of {cleanupSize(work.plannedBytes)} tracked</span>}
+      <p>{cleaned.length} of {work.total} batches cleaned{failures > 0 && ` · ${failures} failed`}</p>
+      {work.currentName && <p>Cleaning {work.currentName}…</p>}
+    </div>
+    <progress value={work.results.length} max={work.total} aria-label="Batches processed" />
+    {work.results.length > 0 && <ul aria-label="Cleanup results">
+      {work.results.map((result) => <li key={result.id}>
+        <strong>{result.name}</strong>
+        {result.error
+          ? <span className="home-fit-error">{result.error}</span>
+          : <span>
+            {result.purgedBytes === undefined ? "Size unavailable" : `${cleanupSize(result.purgedBytes)} cleaned`}
+            {result.purgedFiles !== undefined && ` · ${result.purgedFiles.toLocaleString()} ${result.purgedFiles === 1 ? "file" : "files"}`}
+          </span>}
+      </li>)}
+    </ul>}
+  </section>;
+}
+
+function BatchActionPopup({ actions, prompted, allowAutomatic, openBatch, refresh, report }: {
+  actions: BatchActionReminder[];
+  prompted: Set<string>;
+  allowAutomatic: boolean;
+  openBatch: (batchId: string) => void;
+  refresh: () => Promise<void>;
+  report: (message: string, type?: Notice["type"]) => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [work, setWork] = useState<BatchActionWork | null>(null);
+  const [actionError, setActionError] = useState("");
+  const busy = work !== null && !work.finished;
+  const ready = actions.filter((action) => action.action === "verify");
+  const verified = actions.filter((action) => action.action === "cleanup");
+  function actionKey(action: BatchActionReminder) {
+    return `${action.id}:${action.action}`;
+  }
+  const open = useCallback(() => {
+    const popup = dialog.current;
+    if (!popup) return;
+    if (!popup.open) popup.showModal();
+    actions.forEach((action) => prompted.add(actionKey(action)));
+  }, [actions, prompted]);
+
+  useEffect(() => {
+    if (!allowAutomatic) return;
+    function promptWhenAvailable() {
+      const existingDialog = document.querySelector("dialog[open]");
+      if (existingDialog && existingDialog !== dialog.current) return;
+      if (actions.some((action) => !prompted.has(actionKey(action)))) open();
+    }
+    promptWhenAvailable();
+    document.addEventListener("close", promptWhenAvailable, true);
+    return () => document.removeEventListener("close", promptWhenAvailable, true);
+  }, [actions, prompted, allowAutomatic, open]);
+
+  async function performActions(targets: BatchActionReminder[]) {
+    const first = targets[0];
+    if (busy || !first) return;
+    const verify = first.action === "verify";
+    const count = targets.length;
+    const batchLabel = count === 1 ? `“${first.name}”` : `all ${count} listed batches`;
+    const confirmation = verify
+      ? `Confirm that Google Photos finished backing up every file in ${batchLabel}?`
+      : `Remove the Pixel copies for ${batchLabel} to free up space?`;
+    if (!window.confirm(confirmation)) return;
+    const operation: BatchActionWork = {
+      key: count === 1 ? actionKey(first) : null,
+      action: first.action,
+      total: count,
+      plannedBytes: !verify && targets.every((target) => target.pixel_copy_bytes !== undefined)
+        ? targets.reduce((total, target) => total + (target.pixel_copy_bytes ?? 0), 0)
+        : null,
+      currentName: first.name,
+      results: [],
+      finished: false,
+    };
+    setWork(operation);
+    setActionError("");
+    const results: BatchActionResult[] = [];
+    try {
+      for (const [index, target] of targets.entries()) {
+        const batchResult: BatchActionResult = { id: target.id, name: target.name };
+        try {
+          if (verify) {
+            await api.confirmBatch(target.id);
+          } else {
+            const result = await api.purgeBatch(target.id);
+            if (!result.purged_at) throw new Error("Some Pixel copies remain. Open the batch to review.");
+            batchResult.purgedBytes = result.purged_bytes;
+            batchResult.purgedFiles = result.purged_file_count;
+          }
+        } catch (error) {
+          batchResult.error = error instanceof Error ? error.message : "Batch action failed";
+        }
+        results.push(batchResult);
+        setWork({ ...operation, currentName: targets[index + 1]?.name, results: [...results] });
+      }
+      const failures = results.filter((result) => result.error);
+      const result = verify ? "Backups verified" : "Pixel copies removed";
+      const failure = failures[0];
+      if (failure) {
+        const message = count === 1
+          ? failure.error!
+          : `${result} for ${count - failures.length} of ${count} batches. “${failure.name}”: ${failure.error}`;
+        if (verify) setActionError(message);
+        report(message, "bad");
+      } else {
+        report(`${result} for ${count === 1 ? batchLabel : `${count} batches`}`);
+      }
+    } finally {
+      await refresh();
+      setWork(verify ? null : { ...operation, currentName: undefined, results, finished: true });
+    }
+  }
+
+  if (!actions.length && !work) return null;
+
+  return <>
+    <button type="button" className="secondary small batch-action-trigger" aria-haspopup="dialog" onClick={open}>
+      {actions.length > 0 ? `Batch Actions (${actions.length})` : "Cleanup Summary"}
+    </button>
+    <dialog ref={dialog} className="home-fit-dialog batch-action-dialog" aria-labelledby="batch-actions-title">
+      <header>
+        <h2 id="batch-actions-title">{actions.length > 0 ? "Batch Actions" : "Cleanup Summary"}</h2>
+        <button type="button" className="secondary small" onClick={() => dialog.current?.close()}>{actions.length > 0 ? "Later" : "Close"}</button>
+      </header>
+      {(ready.length > 1 || verified.length > 1) && <div className="batch-action-buttons batch-action-bulk" role="group" aria-label="All eligible batches">
+        {ready.length > 1 && <button type="button" className="primary small" disabled={busy} onClick={() => void performActions(ready)}>
+          Verify All Completed ({ready.length})
+        </button>}
+        {verified.length > 1 && <button type="button" className="danger small" disabled={busy} onClick={() => void performActions(verified)}>
+          Clean Up All Verified ({verified.length})
+        </button>}
+      </div>}
+      {work?.action === "cleanup" && <BatchCleanupProgress work={work} />}
+      {work?.action === "verify" && work.total > 1 && <p role="status">
+        Verifying {work.total} batches · {work.results.length} of {work.total} processed
+      </p>}
+      {actionError && <p className="home-fit-error" role="alert">{actionError}</p>}
+      <ul className="batch-action-list">
+        {actions.map((action) => <li key={actionKey(action)} aria-busy={busy && work?.key === actionKey(action)}>
+          <div>
+            <strong>{action.name}</strong>
+            <p>{action.action === "verify"
+              ? "Check Google Photos, then confirm the backup."
+              : `Backup verified. ${action.pixel_copy_count.toLocaleString()} Pixel ${action.pixel_copy_count === 1 ? "copy remains" : "copies remain"}.`}</p>
+            {action.action === "cleanup" && action.pixel_copy_bytes !== undefined && <p>{cleanupSize(action.pixel_copy_bytes)} to clean</p>}
+          </div>
+          <div className="batch-action-buttons">
+            {action.action === "verify" && <a className="secondary small" href="https://photos.google.com/" target="_blank" rel="noreferrer">Open Google Photos</a>}
+            <button
+              type="button"
+              className={action.action === "verify" ? "primary small" : "danger small"}
+              disabled={busy}
+              onClick={() => void performActions([action])}
+            >
+              {busy && work?.key === actionKey(action)
+                ? action.action === "verify" ? "Confirming…" : "Removing…"
+                : action.action === "verify" ? "I Verified This Batch" : "Remove Pixel Copies"}
+            </button>
+            <button type="button" className="secondary small" disabled={busy} onClick={() => {
+              dialog.current?.close();
+              openBatch(action.id);
+            }}>{action.action === "verify" ? "Review Backup" : "Review Cleanup"}</button>
+          </div>
+        </li>)}
+      </ul>
+    </dialog>
+  </>;
 }
 
 const speedPhases = {
@@ -1373,7 +1646,7 @@ function TelemetryPanel() {
   }, [hours]);
   return <section className="panel telemetry-panel">
     <div className="panel-head telemetry-head">
-      <div><span className="panel-kicker">Device Analytics</span><h2>Pixel health over time</h2><small>{telemetry?.sample_count || 0} readings in this window</small></div>
+      <div><h2>Pixel health over time</h2><small>{telemetry?.sample_count || 0} readings in this window</small></div>
       <div className="telemetry-ranges" role="group" aria-label="Telemetry time range">
         {[6, 24, 168, 720].map((range) => <button key={range} className={hours === range ? "active" : ""} onClick={() => setHours(range)}>{range < 24 ? `${range}h` : range === 24 ? "24h" : range === 168 ? "7d" : "30d"}</button>)}
       </div>
@@ -2336,11 +2609,28 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
   }
   return (
     <>
-      <div className="page-heading"><div><div className="page-kicker">Media Sources</div><h1>Sources <span>& imports</span></h1><p>Browse folders on the server, or upload media from this browser client.</p></div><button className="primary" onClick={() => fileInput.current?.click()}><Icons.upload /> Upload media</button><input ref={fileInput} hidden type="file" accept="image/*,video/*,.dng,.cr2,.cr3,.nef,.nrw,.arw,.srf,.sr2,.raf,.orf,.rw2,.pef,.x3f,.3fr,.erf,.mef,.mos,.mrw,.raw,.rwl,.iiq" multiple onChange={(event) => { const uploads = [...(event.target.files || [])]; void act(async () => { for (const file of uploads) await api.upload(file); }, `${uploads.length} original${uploads.length === 1 ? "" : "s"} imported`); event.target.value = ""; }} /></div>
+      <div className="page-heading">
+        <h1>Sources <span>& Imports</span></h1>
+        <button type="button" className="primary small" onClick={() => fileInput.current?.click()}><Icons.upload /> Upload media</button>
+        <input
+          ref={fileInput}
+          hidden
+          type="file"
+          accept="image/*,video/*,.dng,.cr2,.cr3,.nef,.nrw,.arw,.srf,.sr2,.raf,.orf,.rw2,.pef,.x3f,.3fr,.erf,.mef,.mos,.mrw,.raw,.rwl,.iiq"
+          multiple
+          onChange={(event) => {
+            const uploads = [...(event.target.files || [])];
+            void act(async () => {
+              for (const file of uploads) await api.upload(file);
+            }, `${uploads.length} original${uploads.length === 1 ? "" : "s"} imported`);
+            event.target.value = "";
+          }}
+        />
+      </div>
       <div className="source-grid">
-        <section className="panel">
-          <div className="panel-head"><div><span className="panel-kicker">Allowlisted Roots</span><h2>Host & network folders</h2></div></div>
-          <div className="root-list">
+        <section className="panel source-roots-panel">
+          <div className="panel-head"><h2>Host & network folders</h2></div>
+          <div className="root-list" role="region" aria-label="Source folders" tabIndex={0}>
             {roots.map((root) => {
               const progress = scanProgress[root.id];
               const percent = progress?.total
@@ -2414,11 +2704,15 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
           </form>
         </section>
         <section className="panel files-panel">
-          <div className="panel-head file-panel-head"><div><span className="panel-kicker">Discovered / Not In Flight</span><h2>Ready for a batch</h2></div><span className="selection-count">{selected.size.toLocaleString()} selected · {bytes(selectedBytes)}</span></div>
+          <div className="panel-head file-panel-head"><h2>Ready for a batch</h2><span className="selection-count">{selected.size.toLocaleString()} selected · {bytes(selectedBytes)}</span></div>
           <div className="batch-source-picker">
             <div className="batch-source-heading">
-              <div><strong>Batch sources</strong><small>Choose which roots are eligible for this batch. Files in active batches are excluded.</small></div>
+              <strong>Batch sources</strong>
               <span>{eligibleFiles.length.toLocaleString()} ready · {activeFileCount.toLocaleString()} in active batches</span>
+            </div>
+            <div className="batch-source-actions" role="group" aria-label="Batch source selection">
+              <button className="secondary small" type="button" disabled={includedSourceCount === availableSourceCount} onClick={() => { setExcludedBatchSources(new Set()); setVisibleFileLimit(sourceFileRenderChunk); }}>Include All Available</button>
+              <button className="secondary small" type="button" disabled={includedSourceCount === 0} onClick={() => { setExcludedBatchSources(new Set(roots.map((root) => root.id))); setSelected(new Set()); setVisibleFileLimit(sourceFileRenderChunk); }}>Include None</button>
             </div>
             <div className="batch-source-options">
               {roots.map((root) => {
@@ -2433,13 +2727,9 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
               })}
               {!roots.length && <small className="batch-source-empty">Add or upload to a source before creating a batch.</small>}
             </div>
-            {roots.length > 1 && <div className="batch-source-actions">
-              <button type="button" disabled={includedSourceCount === availableSourceCount} onClick={() => { setExcludedBatchSources(new Set()); setVisibleFileLimit(sourceFileRenderChunk); }}>Include all available</button>
-              <button type="button" disabled={includedSourceCount === 0} onClick={() => { setExcludedBatchSources(new Set(roots.map((root) => root.id))); setSelected(new Set()); setVisibleFileLimit(sourceFileRenderChunk); }}>Include none</button>
-            </div>}
           </div>
-          {folderGroups.length > 0 && <div className="subfolder-picker">
-            <div className="batch-source-heading"><div><strong>Choose subfolders</strong><small>Select a whole subfolder with one click, or choose individual files below.</small></div><span>{folderGroups.length.toLocaleString()} folder{folderGroups.length === 1 ? "" : "s"}</span></div>
+          {folderGroups.length > 0 && <details className="subfolder-picker">
+            <summary>Choose subfolders <small>{folderGroups.length.toLocaleString()}</small></summary>
             <div className="subfolder-options">
               {folderGroups.map((group) => {
                 const selectedCount = group.files.filter((file) => selected.has(file.id)).length;
@@ -2450,24 +2740,26 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
                 </button>;
               })}
             </div>
-          </div>}
-          <div className="history-filter" role="group" aria-label="Transfer history">
-            <span>History</span>
-            <button type="button" className={historyFilter === "all" ? "active" : ""} onClick={() => { setHistoryFilter("all"); setVisibleFileLimit(sourceFileRenderChunk); }}>All <b>{mediaEligibleFiles.length.toLocaleString()}</b></button>
-            <button type="button" className={historyFilter === "new" ? "active" : ""} onClick={() => { setHistoryFilter("new"); setVisibleFileLimit(sourceFileRenderChunk); }}>Never batched <b>{newCount.toLocaleString()}</b></button>
-            <button type="button" className={historyFilter === "processed" ? "active" : ""} onClick={() => { setHistoryFilter("processed"); setVisibleFileLimit(sourceFileRenderChunk); }}>Previously processed <b>{processedCount.toLocaleString()}</b></button>
+          </details>}
+          <div className="source-file-filters">
+            <div className="history-filter" role="group" aria-label="Transfer history">
+              <span>History</span>
+              <button type="button" className={historyFilter === "all" ? "active" : ""} onClick={() => { setHistoryFilter("all"); setVisibleFileLimit(sourceFileRenderChunk); }}>All <b>{mediaEligibleFiles.length.toLocaleString()}</b></button>
+              <button type="button" className={historyFilter === "new" ? "active" : ""} onClick={() => { setHistoryFilter("new"); setVisibleFileLimit(sourceFileRenderChunk); }}>Never batched <b>{newCount.toLocaleString()}</b></button>
+              <button type="button" className={historyFilter === "processed" ? "active" : ""} onClick={() => { setHistoryFilter("processed"); setVisibleFileLimit(sourceFileRenderChunk); }}>Previously processed <b>{processedCount.toLocaleString()}</b></button>
+            </div>
+            <div className="media-tabs" role="group" aria-label="Media type">
+              <button className={mediaFilter === "all" ? "active" : ""} onClick={() => { setMediaFilter("all"); setVisibleFileLimit(sourceFileRenderChunk); }}>All <b>{historyEligibleFiles.length.toLocaleString()}</b></button>
+              <button className={mediaFilter === "photo" ? "active" : ""} onClick={() => { setMediaFilter("photo"); setVisibleFileLimit(sourceFileRenderChunk); }}>Photos <b>{photoCount.toLocaleString()}</b></button>
+              <button className={mediaFilter === "raw" ? "active" : ""} onClick={() => { setMediaFilter("raw"); setVisibleFileLimit(sourceFileRenderChunk); }}>RAW <b>{rawCount.toLocaleString()}</b></button>
+              <button className={mediaFilter === "video" ? "active" : ""} onClick={() => { setMediaFilter("video"); setVisibleFileLimit(sourceFileRenderChunk); }}>Videos <b>{videoCount.toLocaleString()}</b></button>
+              <span className="selection-actions">
+                <button type="button" disabled={!visibleFiles.length || allVisibleSelected} onClick={() => setSelected((previous) => new Set([...previous, ...visibleFiles.map((file) => file.id)]))}>{mediaFilter === "all" ? "Select all" : mediaFilter === "raw" ? "Select all RAW" : `Select all ${mediaFilter}s`}</button>
+                <button type="button" disabled={!selected.size} onClick={() => setSelected(new Set())}>Clear</button>
+              </span>
+            </div>
           </div>
-          <div className="media-tabs" role="group" aria-label="Media type">
-            <button className={mediaFilter === "all" ? "active" : ""} onClick={() => { setMediaFilter("all"); setVisibleFileLimit(sourceFileRenderChunk); }}>All <b>{historyEligibleFiles.length.toLocaleString()}</b></button>
-            <button className={mediaFilter === "photo" ? "active" : ""} onClick={() => { setMediaFilter("photo"); setVisibleFileLimit(sourceFileRenderChunk); }}>Photos <b>{photoCount.toLocaleString()}</b></button>
-            <button className={mediaFilter === "raw" ? "active" : ""} onClick={() => { setMediaFilter("raw"); setVisibleFileLimit(sourceFileRenderChunk); }}>RAW <b>{rawCount.toLocaleString()}</b></button>
-            <button className={mediaFilter === "video" ? "active" : ""} onClick={() => { setMediaFilter("video"); setVisibleFileLimit(sourceFileRenderChunk); }}>Videos <b>{videoCount.toLocaleString()}</b></button>
-            <span className="selection-actions">
-              <button type="button" disabled={!visibleFiles.length || allVisibleSelected} onClick={() => setSelected((previous) => new Set([...previous, ...visibleFiles.map((file) => file.id)]))}>{mediaFilter === "all" ? "Select all" : mediaFilter === "raw" ? "Select all RAW" : `Select all ${mediaFilter}s`}</button>
-              <button type="button" disabled={!selected.size} onClick={() => setSelected(new Set())}>Clear</button>
-            </span>
-          </div>
-          <div className="file-list">
+          <div className="file-list" role="region" aria-label="Available media" tabIndex={0}>
             {renderedFiles.map((file) => <label className="file-row" key={file.id}><input type="checkbox" checked={selected.has(file.id)} onChange={() => setSelected((previous) => { const next = new Set(previous); next.has(file.id) ? next.delete(file.id) : next.add(file.id); return next; })} /><span className={`file-type ${isRaw(file) ? "raw" : file.media_kind}`}>{isRaw(file) ? "RAW" : file.media_kind === "photo" ? "Photo" : "Video"}</span><div><strong title={file.path}>{shortPath(file.path)}</strong><small>{file.root_name} · {file.extension.slice(1).toUpperCase()} · {bytes(file.size)}{file.duplicate_content ? " · Duplicate content" : ""}{file.previously_purged ? " · Previously purged" : file.previously_confirmed ? " · Previously confirmed" : file.previous_batch_count ? ` · In ${file.previous_batch_count} prior batch${file.previous_batch_count === 1 ? "" : "es"}` : ""}</small></div></label>)}
             {remainingVisibleFiles > 0 && <div className="file-list-more"><span>Showing {renderedFiles.length.toLocaleString()} of {visibleFiles.length.toLocaleString()}</span><button type="button" className="secondary small" onClick={() => setVisibleFileLimit((current) => current + sourceFileRenderChunk)}>Show next {Math.min(sourceFileRenderChunk, remainingVisibleFiles).toLocaleString()}</button></div>}
             {!visibleFiles.length && <Empty icon="○" title={`No ${mediaFilter === "all" ? "media" : `${mediaFilter}s`} available`} text={includedSourceCount ? "Scan an included source or upload media to begin." : "Choose at least one batch source above."} />}
@@ -3634,5 +3926,5 @@ function Empty({ icon, title, text }: { icon: string; title: string; text: strin
 }
 
 function SectionLoader() {
-  return <div className="section-loader"><i /><i /><i /><span>Loading appliance state…</span></div>;
+  return <div className="section-loader"><i /><i /><i /><span>Loading Backup Relay</span></div>;
 }

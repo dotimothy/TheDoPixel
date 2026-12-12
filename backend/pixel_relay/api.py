@@ -496,9 +496,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return overrides
 
     @router.get("/health")
-    async def health() -> dict:
+    async def health(response: Response) -> dict:
+        if events.shutdown_requested:
+            response.status_code = 503
         return {
-            "status": "ok",
+            "status": "stopping" if events.shutdown_requested else "ok",
             "configured": auth.has_admin(),
             "version": app.version,
             "revision": app.state.revision,
@@ -517,6 +519,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         events.request_shutdown()
         background_tasks.add_task(callback)
         return {"shutdown_requested": True}
+
+    @router.post("/server/restart", status_code=202)
+    async def restart_server(background_tasks: BackgroundTasks, user: MutatingUser) -> dict:
+        callback = app.state.restart_callback
+        if not callable(callback):
+            raise DomainError(
+                "server_restart_unavailable",
+                "This server process does not expose graceful restart control",
+                status_code=409,
+            )
+        if events.shutdown_requested:
+            raise DomainError(
+                "server_stopping", "The server is already stopping", status_code=409
+            )
+        if worker.maintenance_reason:
+            raise DomainError(
+                "device_busy",
+                "Wait for Pixel maintenance to finish before restarting the server",
+                status_code=409,
+            )
+        db.audit("server.restart", "server", user_id=user["user_id"])
+        events.request_shutdown("restart")
+        background_tasks.add_task(callback)
+        return {"restarting": True}
 
     @router.post("/auth/login")
     async def login(payload: LoginRequest, request: Request, response: Response) -> dict:
@@ -597,6 +623,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "queue": queue_response(),
             "active_batch": active_batch,
             "batches": in_progress_batches,
+            "batch_actions": repository.pending_batch_actions(),
             "sources": repository.list_roots(),
         }
 
@@ -2551,6 +2578,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             updates["device_serial"] = value
         if payload.expected_primary_uuid is not None:
             value = payload.expected_primary_uuid.strip()
+            if value.lower() in {"null", "none"}:
+                raise DomainError("invalid_uuid", "Choose the Pixel's current storage in Settings")
             if not SAFE_UUID.fullmatch(value):
                 raise DomainError("invalid_uuid", "Storage UUID contains invalid characters")
             updates["expected_primary_uuid"] = value

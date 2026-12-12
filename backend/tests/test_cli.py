@@ -1,4 +1,5 @@
 import asyncio
+import json
 import signal
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ from pixel_relay.cli import (
 from pixel_relay.config import Settings
 from pixel_relay.database import Database
 from pixel_relay.events import EventBroker
+from typer.testing import CliRunner
 
 
 def test_default_host_accepts_lan_connections() -> None:
@@ -41,6 +43,27 @@ def test_dashboard_origins_include_both_loopback_names() -> None:
         "http://127.0.0.1:8741",
         "http://localhost:8741",
     )
+
+
+def test_source_scan_reports_progress_without_changing_json_output(tmp_path, monkeypatch) -> None:
+    settings = Settings(data_dir=tmp_path / "state")
+    monkeypatch.setattr(cli, "get_settings", lambda: settings)
+    media = tmp_path / "media"
+    media.mkdir()
+    (media / "photo.jpg").write_bytes(b"sample photo")
+    runner = CliRunner()
+    added = runner.invoke(cli.app, ["source", "add", "Photos", str(media)])
+    assert added.exit_code == 0
+    root_id = str(json.loads(added.stdout)["id"])
+
+    result = runner.invoke(cli.app, ["source", "scan", root_id])
+
+    assert result.exit_code == 0
+    assert json.loads(result.stdout)["stats"]["hashed"] == 1
+    assert "Scanning folders" in result.stderr
+    assert "Checking media" in result.stderr
+    assert "Saving scan results" in result.stderr
+    assert "Scan complete" in result.stderr
 
 
 def test_close_dashboard_tabs_passes_only_matching_origins_to_macos(

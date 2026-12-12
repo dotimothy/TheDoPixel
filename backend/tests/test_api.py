@@ -170,6 +170,31 @@ def test_server_shutdown_requires_runtime_control(tmp_path: Path) -> None:
     assert response.json()["code"] == "server_shutdown_unavailable"
 
 
+def test_dashboard_restart_announces_restart_and_marks_health_unavailable(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    callbacks: list[str] = []
+
+    with TestClient(app) as client:
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"username": "admin", "password": "a secure local password"},
+        )
+        endpoint = "/api/v1/server/restart"
+        headers = {"X-CSRF-Token": login.json()["csrf_token"]}
+        assert client.post(endpoint).status_code == 403
+        assert client.post(endpoint, headers=headers).json()["code"] == "server_restart_unavailable"
+        app.state.restart_callback = lambda: callbacks.append("restart")
+
+        response = client.post(endpoint, headers=headers)
+
+        assert response.status_code == 202
+        assert response.json() == {"restarting": True}
+        assert client.get("/api/v1/health").status_code == 503
+        assert client.post(endpoint, headers=headers).json()["code"] == "server_stopping"
+        assert '"action":"restart"' in client.get("/api/v1/events").text
+    assert callbacks == ["restart"]
+
+
 def test_app_update_rebuilds_and_restarts_when_git_is_already_current(
     tmp_path: Path,
     monkeypatch,
@@ -404,6 +429,15 @@ def test_dashboard_separates_active_batch_from_five_other_in_progress_batches(
     assert payload["active_batch"]["name"] == active_names[-1]
     names = [batch["name"] for batch in payload["batches"]]
     assert names == list(reversed(active_names[-6:-1]))
+    assert payload["batch_actions"] == [
+        {
+            "id": ready["id"],
+            "name": "Ready",
+            "action": "verify",
+            "pixel_copy_count": 1,
+            "pixel_copy_bytes": len(b"ready"),
+        }
+    ]
 
 
 def test_failed_items_can_be_listed_and_retried_across_batches(tmp_path: Path) -> None:
@@ -511,6 +545,14 @@ def test_login_csrf_and_settings_flow(tmp_path: Path) -> None:
         )
         assert accepted.status_code == 200
         assert accepted.json()["expected_primary_uuid"] == "adopted-uuid"
+        for invalid_uuid in ("null", " None "):
+            rejected = client.patch(
+                "/api/v1/settings",
+                headers={"X-CSRF-Token": csrf},
+                json={"expected_primary_uuid": invalid_uuid},
+            )
+            assert rejected.status_code == 400
+            assert app.state.repository.expected_uuid() == "adopted-uuid"
 
 
 def test_source_path_must_exist(tmp_path: Path) -> None:
@@ -1485,6 +1527,15 @@ def test_batch_can_be_manually_confirmed_without_picker(tmp_path: Path) -> None:
         )
         assert confirmed.status_code == 200
         assert confirmed.json()["states"] == {"confirmed_backed_up": 1}
+        assert client.get("/api/v1/dashboard").json()["batch_actions"] == [
+            {
+                "id": batch["id"],
+                "name": "Cloud check",
+                "action": "cleanup",
+                "pixel_copy_count": 1,
+                "pixel_copy_bytes": len(b"photo"),
+            }
+        ]
 
         manifest = client.get(f"/api/v1/batches/{batch['id']}/manifest")
         assert manifest.status_code == 200
@@ -1498,6 +1549,8 @@ def test_batch_can_be_manually_confirmed_without_picker(tmp_path: Path) -> None:
         assert backed_up.json()["items"][0]["batch_id"] == batch["id"]
         assert backed_up.json()["items"][0]["state"] == "confirmed_backed_up"
 
+        repository.mark_items_purged([item_id])
+        assert client.get("/api/v1/dashboard").json()["batch_actions"] == []
         assert all("picker" not in path for path in app.openapi()["paths"])
 
 

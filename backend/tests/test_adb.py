@@ -221,6 +221,16 @@ def test_parse_active_pixel_network_settings() -> None:
     }
 
 
+def test_parse_mixed_case_ethernet_network_type() -> None:
+    output = (
+        "Active default network: 204\n"
+        "  NetworkAgentInfo{ ni{[type: Ethernet[], state: CONNECTED/CONNECTED]} "
+        "network{204} lp{{InterfaceName: eth0}} nc{[ Transports: ETHERNET ]} }"
+    )
+
+    assert parse_connectivity(output)["network_type"] == "ETHERNET"
+
+
 def test_network_values_present_ipv4_before_ipv6() -> None:
     assert ipv4_first(["fe80::1/64", "192.168.1.35/24", "2001:db8::1/64"]) == [
         "192.168.1.35/24",

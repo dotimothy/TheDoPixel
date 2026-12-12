@@ -149,6 +149,11 @@ async def test_mixed_batch_transfers_confirms_and_purges_without_source_deletion
     repository.confirm_batch(batch["id"], 1)
     purged = await worker.purge_batch(batch["id"], 1)
     assert purged["states"] == {"purged_from_pixel": 2}
+    assert purged["purged_bytes"] == len(b"photo-original") + len(b"video-original")
+    assert purged["purged_file_count"] == 2
+    repeated = await worker.purge_batch(batch["id"], 1)
+    assert repeated["purged_bytes"] == 0
+    assert repeated["purged_file_count"] == 0
     assert fake_adb.removed == []
     assert fake_adb.removed_batch_directories == [
         batch["items"][0]["remote_path"].rsplit("/", 2)[0]
