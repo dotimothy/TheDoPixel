@@ -79,20 +79,39 @@ you to create the local administrator and opens `http://127.0.0.1:8741`.
 The dashboard opens this guide automatically the first time you sign in. You can
 open it again at any time with **Quick start** in the top bar.
 
-1. Connect the Pixel, enable USB debugging, approve the computer, and unlock the
-   phone with its PIN after each reboot. Keep any adopted storage drive connected.
-2. Open **Settings**, choose USB, network ADB, or FTP, save, and confirm the Pixel's
-   target storage is available on **Overview**. USB is simplest for a first run.
-3. Open **Sources**, choose a server folder, and scan it. The service account needs
-   read access. Photos, RAW images, and videos such as MP4 are supported.
-4. Filter and select the files, give the batch a name, and create it. Keep the Pixel
-   connected while Pixel Relay transfers, checksums, and registers the media.
-5. When the batch is ready, confirm in Google Photos that backup finished. Mark the
-   batch verified, then purge its Pixel copies when you want the space back. Source
-   originals are never deleted by this purge.
+### Connect the Pixel Over USB
 
-If Overview reports that `/sdcard` is unavailable, unlock the Pixel fully after
-startup, reconnect the selected drive if there is one, and refresh the device.
+![Animated walkthrough of enabling USB debugging, authorizing the computer, and checking the connection](docs/media/connect-pixel.gif)
+
+1. On the Pixel, open **Settings → About phone** and tap **Build number** seven
+   times. Open **Developer options** and enable **USB debugging**. The menu location
+   depends on the Android version. [Android developer options guide](https://developer.android.com/studio/debug/dev-options.html)
+2. Connect the unlocked Pixel to the computer running TheDoPixel with a USB data
+   cable. Tap **Allow** when the phone asks to authorize USB debugging.
+3. In TheDoPixel, select **USB** as the connection method and click **Save Settings**.
+   Open **Overview** and confirm the phone shows **Connected**. In Simple Mode,
+   these screens are called **Setup** and **Home**.
+
+If Overview reports that /sdcard is unavailable, unlock the Pixel with its PIN
+after startup, reconnect any adopted storage, and refresh the device.
+
+### Transfer, Back Up, and Verify
+
+![Animated walkthrough of creating a batch, checking Google Photos, and verifying the backup](docs/media/back-up-with-pixel.gif)
+
+1. On the Pixel, open **Google Photos**, sign in to the account you want to use,
+   and turn on **Backup**. If you stage media outside the camera folder, check that
+   its folder is enabled under **Back up device folders**. [Google Photos backup guide](https://support.google.com/photos/answer/6193313)
+2. In TheDoPixel, open **Sources** (**Choose Photos** in Simple Mode), add a server
+   folder, and scan it. The service account needs read access. Select a few photos
+   or videos and use **Create Batch** to test the workflow before a larger transfer.
+3. Keep the Pixel connected while TheDoPixel copies and checks the media. When the
+   batch is **Ready to Verify**, open Google Photos on the phone and tap your profile
+   picture. Wait for **Backup complete**, then check that the batch files are visible
+   in the intended account.
+4. Open the batch and select **I Verified This Batch**. When you need to reclaim
+   phone storage, purge the verified batch’s temporary copies from TheDoPixel.
+   The purge leaves the original files in the source folder.
 
 ## Configuration
 
