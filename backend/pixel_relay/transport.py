@@ -433,6 +433,7 @@ class DeviceTransport:
     def __init__(self, settings: Settings):
         self.settings = settings
         self.adb = SafeAdb(settings)
+        self._photos_probe = SafeAdb(settings)
         self.ftp = FtpTransport(settings)
 
     @property
@@ -469,6 +470,13 @@ class DeviceTransport:
         self.adb.serial = self.settings.device_serial
         return self.adb
 
+    def terminal_adb(self) -> SafeAdb:
+        control = self.control
+        terminal = SafeAdb(self.settings)
+        terminal.connection_mode = control.connection_mode
+        terminal.serial = control.serial
+        return terminal
+
     def ftp_with_overrides(self, overrides: dict[str, Any] | None = None) -> FtpTransport:
         if not overrides:
             return self.ftp
@@ -477,6 +485,15 @@ class DeviceTransport:
 
     async def snapshot(self, expected_uuid: str = "") -> DeviceSnapshot:
         return await self.control.snapshot(expected_uuid)
+
+    async def google_accounts(self) -> list[str]:
+        return await self.control.google_accounts()
+
+    async def photos_backup_status(self) -> dict[str, str | int | None]:
+        control = self.control
+        self._photos_probe.connection_mode = control.connection_mode
+        self._photos_probe.serial = control.serial
+        return await self._photos_probe.photos_backup_status()
 
     async def ensure_ready(self, expected_uuid: str) -> DeviceSnapshot:
         snapshot = await self.control.ensure_ready(expected_uuid)
@@ -524,8 +541,16 @@ class DeviceTransport:
     async def restart_server(self) -> dict[str, Any]:
         return await self.control.restart_server()
 
-    async def advanced_shell(self, command: str, *, timeout: int = 30):
-        return await self.control.advanced_shell(command, timeout=timeout)
+    async def advanced_shell(
+        self,
+        command: str,
+        *,
+        timeout: int = 30,
+        output_callback: Callable[[str, bytes], None] | None = None,
+    ):
+        return await self.terminal_adb().advanced_shell(
+            command, timeout=timeout, output_callback=output_callback
+        )
 
     async def speed_test(self, *, progress: SpeedProgress | None = None) -> dict[str, Any]:
         if progress:

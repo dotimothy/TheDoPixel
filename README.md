@@ -128,6 +128,23 @@ The service binds to `0.0.0.0:8741` by default so other devices on the LAN can u
 the dashboard. Keep it on a trusted network or place it behind an authenticated TLS
 reverse proxy.
 
+### Google Storage Quota
+
+1. Enable the Google Drive API in a Google Cloud project and configure its OAuth
+   consent screen. If the project is in Testing, add your backup account as a test user.
+2. Create a **Web application** OAuth client. Register
+   `http://127.0.0.1:8741/api/v1/google-storage/callback` as an authorized redirect URI.
+   If you use a different loopback address or an HTTPS dashboard, register that
+   origin with the same callback path and set `PIXEL_RELAY_GOOGLE_OAUTH_ORIGIN`.
+3. Set `PIXEL_RELAY_GOOGLE_OAUTH_CLIENT_ID` and `PIXEL_RELAY_GOOGLE_OAUTH_CLIENT_SECRET`
+   in `.env`, then restart TheDoPixel. Open the dashboard at the configured origin.
+4. Go to **Home → Google Photos & Storage → Connect Google Account** and sign in
+   with the account the Pixel uses for backup.
+
+The quota reports total usage across Google services. Google may report a shared
+quota for pooled Workspace accounts. The Google Photos-only usage can still be
+recorded manually.
+
 ## Useful commands
 
 ```powershell

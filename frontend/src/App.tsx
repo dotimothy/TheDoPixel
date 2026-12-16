@@ -1,8 +1,8 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { batchProgress, bytes, dateTime, duration, googlePhotosBatchDateSearch, label, mediaScanProgress, parentFolderName, pathBaseName, relativeTime, shortPath, sourceRelativeFolder, storageUtilization } from "./format";
 import { Icons } from "./Icons";
-import { GoogleStorage, useGoogleStorage } from "./GoogleStorage";
+import { GoogleStorage, PixelGoogleAccounts, useGoogleStorage, usePhotosBackupStatus } from "./GoogleStorage";
 import softwareLicense from "../../LICENSE?raw";
 import type {
   AuditEntry,
@@ -237,6 +237,7 @@ function DashboardApp() {
     query.get("batch")
   );
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const phoneName = dashboard?.device.model?.trim() || "Phone";
   const [notice, setNotice] = useState<Notice | null>(null);
   const [serverStopped, setServerStopped] = useState(false);
   const [serverRestarting, setServerRestarting] = useState(false);
@@ -605,7 +606,7 @@ function DashboardApp() {
         </nav>
         <div className="sidebar-foot">
           <div className={`connection-dot ${dashboard?.device.state === "device" ? "online" : ""}`} />
-          <div><strong>{dashboard?.device.model || "Pixel 1"}</strong><small>{dashboard?.device.state === "device" ? "Connected" : "Needs attention"}</small></div>
+          <div><strong>{phoneName}</strong><small>{dashboard?.device.state === "device" ? "Connected" : "Needs attention"}</small></div>
           <button className="icon-button" aria-label="Log out" onClick={async () => { await api.logout(); setUser(null); }}>
             <Icons.logout />
           </button>
@@ -669,8 +670,8 @@ function DashboardApp() {
             <button
               className="top-action-button"
               type="button"
-              aria-label="Restart dashboard"
-              title="Restart dashboard"
+              aria-label="Restart Dashboard"
+              title="Restart Dashboard"
               disabled={serverAction !== null}
               onClick={() => void manageServer("restart")}
             >
@@ -711,7 +712,7 @@ function DashboardApp() {
             {tab === "batches" && <Batches queue={dashboard?.queue} refreshQueue={refreshDashboard} report={report} requestedBatchId={requestedBatchId} batchRequestHandled={() => setRequestedBatchId(null)} />}
             {tab === "sources" && <Sources report={report} />}
             {tab === "audit" && <Audit />}
-            {tab === "settings" && <Settings report={report} advanced={uiMode === "advanced"} appBuild={appBuild} />}
+            {tab === "settings" && <Settings phoneName={phoneName} report={report} advanced={uiMode === "advanced"} appBuild={appBuild} />}
             {tab !== "overview" && <footer className="dashboard-footer"><ProductLinks /></footer>}
           </div>
         </section>
@@ -729,14 +730,14 @@ function DashboardApp() {
           <h2 id="quick-start-title">Back up your photos in five easy steps</h2>
           <p className="quick-start-intro"><strong>Your original files are safe.</strong> TheDoPixel only copies them. It never deletes them from your computer or storage drive.</p>
           <ol className="quick-start-list">
-            <li><b>1</b><div><strong>Plug in and unlock your Pixel</strong><span>Connect the USB cable, unlock the phone, and tap Allow if the phone asks whether to trust this computer.</span></div></li>
-            <li><b>2</b><div><strong>Check that the Pixel says Connected</strong><span>Look for the green Connected status on the Home screen. If it is not green, reconnect the cable and choose Refresh device.</span></div></li>
+            <li><b>1</b><div><strong>Plug in and unlock your <span className="preserve-case">{phoneName}</span></strong><span>Connect the USB cable, unlock the phone, and tap Allow if the phone asks whether to trust this computer.</span></div></li>
+            <li><b>2</b><div><strong>Check that <span className="preserve-case">{phoneName}</span> says Connected</strong><span>Look for the green Connected status on the Home screen. If it is not green, reconnect the cable and choose Refresh device.</span></div></li>
             <li><b>3</b><div><strong>Choose the folder with your photos</strong><span>Open Choose Photos, add your main photo folder, and choose Scan now. You can then select only the subfolders you want.</span></div></li>
             <li><b>4</b><div><strong>Select photos and start the backup</strong><span>Tick a whole subfolder or individual files, then choose Create batch. Keep the Pixel connected while TheDoPixel copies them.</span></div></li>
             <li><b>5</b><div><strong>Check Google Photos</strong><span>When TheDoPixel says Ready to verify, open Google Photos and make sure the backup finished. Then choose I verified this batch. Removing the temporary Pixel copies afterward is optional.</span></div></li>
           </ol>
           <div className="quick-start-help">Need technical controls or diagnostics? Switch to <strong>Advanced</strong> at the top of the screen at any time.</div>
-          <div className="quick-start-actions"><button type="button" className="secondary" onClick={() => continueQuickStart("overview")}>Check my Pixel</button><button type="button" className="primary" onClick={() => continueQuickStart("sources")}>Choose my photos</button></div>
+          <div className="quick-start-actions"><button type="button" className="secondary" onClick={() => continueQuickStart("overview")}>Check My <span className="preserve-case">{phoneName}</span></button><button type="button" className="primary" onClick={() => continueQuickStart("sources")}>Choose my photos</button></div>
         </section>
       </div>}
       {showNotificationPrompt && <div className="notification-prompt-backdrop" role="presentation">
@@ -920,12 +921,27 @@ function Overview({ dashboard, refresh, report, openBatch, promptedBatchActions,
   const [restartingAdbServer, setRestartingAdbServer] = useState(false);
   const [enablingNetworkAdb, setEnablingNetworkAdb] = useState(false);
   const [adbPort, setAdbPort] = useState("5555");
+  const [googleMenuOpen, setGoogleMenuOpen] = useState(false);
+  const [googleStorageResult, setGoogleStorageResult] = useState(
+    () => new URLSearchParams(window.location.search).get("google-storage")
+  );
   const googleStorage = useGoogleStorage();
+  const { status: photosBackup, refreshing: refreshingPhotosBackup, refresh: refreshPhotosBackup } =
+    usePhotosBackupStatus(dashboard?.device.state === "device" ? dashboard.device.serial : null);
   const adbPortInitialized = useRef(false);
   const deviceDialog = useRef<HTMLDialogElement>(null);
   const googleDialog = useRef<HTMLDialogElement>(null);
   const queueDialog = useRef<HTMLDialogElement>(null);
   const networkDetails = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!dashboard || !googleStorageResult || !googleDialog.current) return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("google-storage")) return;
+    url.searchParams.delete("google-storage");
+    window.history.replaceState(window.history.state, "", url);
+    googleDialog.current.showModal();
+    setGoogleMenuOpen(true);
+  }, [dashboard, googleStorageResult]);
   useEffect(() => {
     if (!dashboard || adbPortInitialized.current) return;
     const configuredPort = dashboard.device.serial?.match(/:(\d+)$/)?.[1];
@@ -934,6 +950,19 @@ function Overview({ dashboard, refresh, report, openBatch, promptedBatchActions,
   }, [dashboard]);
   if (!dashboard) return <SectionLoader />;
   const { device, queue } = dashboard;
+  const phoneName = device.model?.trim() || "Phone";
+  const photosBackupLabel = photosBackup?.state === "visible"
+    ? [
+      photosBackup.label && label(photosBackup.label),
+      photosBackup.items_left !== null
+        ? `${photosBackup.items_left.toLocaleString()} ${photosBackup.items_left === 1 ? "Item" : "Items"} Left`
+        : null,
+    ].filter(Boolean).join(" · ")
+    : null;
+  const googleMenuDescription = [
+    photosBackupLabel && "home-photos-backup",
+    googleStorage.quotaSummary && "home-photos-quota",
+  ].filter(Boolean).join(" ");
   const activeBatch = dashboard.active_batch
     ?? dashboard.batches.find((batch) => batch.processing)
     ?? null;
@@ -957,7 +986,7 @@ function Overview({ dashboard, refresh, report, openBatch, promptedBatchActions,
     : device.primary_storage_uuid
       && !["null", "none"].includes(device.primary_storage_uuid.toLowerCase())
       ? "Adopted storage"
-      : "Phone internal storage";
+      : "Phone Internal Storage";
   const photosProbeUnavailable = device.connection_mode === "ftp";
   const photosProbe = (() => {
     if (photosProbeUnavailable) {
@@ -1091,7 +1120,7 @@ function Overview({ dashboard, refresh, report, openBatch, promptedBatchActions,
   return (
     <div className="home-fit">
       <header className="home-fit-header">
-        <h1>Pixel Overview</h1>
+        <h1><span className="preserve-case">{phoneName}</span> Overview</h1>
         <div className="home-fit-header-actions">
           <BatchActionPopup
             actions={dashboard.batch_actions ?? []}
@@ -1106,12 +1135,12 @@ function Overview({ dashboard, refresh, report, openBatch, promptedBatchActions,
           </button>
         </div>
       </header>
-      <section className="panel home-fit-device" aria-label="Pixel status">
+      <section className="panel home-fit-device" aria-label={`${phoneName} status`}>
         <div className="home-fit-device-id">
           <span className="home-fit-device-icon"><Icons.phone aria-hidden="true" /></span>
           <div>
             <span className={`status-pill ${device.state === "device" ? "good" : "bad"}`}>{device.state === "device" ? "Online" : label(device.state)}</span>
-            <h2 className="preserve-case">{device.model || "Google Pixel"}</h2>
+            <h2 className="preserve-case">{phoneName}</h2>
           </div>
         </div>
         <div className="home-fit-readings">
@@ -1138,10 +1167,17 @@ function Overview({ dashboard, refresh, report, openBatch, promptedBatchActions,
       </div>
       <div className="home-fit-actions" role="group" aria-label="Home actions">
         <button type="button" className="secondary" aria-haspopup="dialog" onClick={() => openDeviceDetails()}><Icons.phone aria-hidden="true" /> <span>Device Details</span></button>
-        <button type="button" className="secondary" aria-haspopup="dialog" onClick={() => openDeviceDetails(true)}><Icons.network aria-hidden="true" /> <span>Pixel Network</span></button>
-        <button type="button" className="secondary home-fit-google-button" aria-haspopup="dialog" aria-labelledby="home-google-label" aria-describedby={googleStorage.photosUsage ? "home-photos-quota" : undefined} onClick={() => googleDialog.current?.showModal()}>
+        <button type="button" className="secondary" aria-haspopup="dialog" onClick={() => openDeviceDetails(true)}><Icons.network aria-hidden="true" /> <span><span className="preserve-case">{phoneName}</span> Network</span></button>
+        <button type="button" className="secondary home-fit-google-button" aria-haspopup="dialog" aria-labelledby="home-google-label" aria-describedby={googleMenuDescription || undefined} onClick={() => {
+          googleDialog.current?.showModal();
+          setGoogleMenuOpen(true);
+        }}>
           <Icons.photosBrand aria-hidden="true" />
-          <span><span id="home-google-label">Google Photos &amp; Storage</span>{googleStorage.photosUsage && <small id="home-photos-quota" className="google-storage-shortcut">{googleStorage.photosUsage} of Quota Used</small>}</span>
+          <span>
+            <span id="home-google-label">Google Photos &amp; Storage</span>
+            {photosBackupLabel && <small id="home-photos-backup" className="google-backup-shortcut">{photosBackupLabel}</small>}
+            {googleStorage.quotaSummary && <small id="home-photos-quota" className="google-storage-shortcut">{googleStorage.quotaSummary}</small>}
+          </span>
         </button>
         <button type="button" className="secondary" aria-haspopup="dialog" onClick={() => queueDialog.current?.showModal()}><Icons.batches aria-hidden="true" /> <span>Up Next ({batches.length})</span></button>
       </div>
@@ -1173,7 +1209,7 @@ function Overview({ dashboard, refresh, report, openBatch, promptedBatchActions,
         </div>
         <details ref={networkDetails} className="panel home-fold home-network">
           <summary>
-            <span>Pixel Network</span>
+            <span><span className="preserve-case">{phoneName}</span> Network</span>
             <small>{device.network_type ? label(device.network_type) : device.connection_mode === "ftp" ? "FTP Connection" : copyableIp || "Network Unavailable"}</small>
           </summary>
           <section className="network-panel">
@@ -1224,7 +1260,10 @@ function Overview({ dashboard, refresh, report, openBatch, promptedBatchActions,
         <footer className="dashboard-footer"><ProductLinks /></footer>
       </dialog>
 
-      <dialog ref={googleDialog} className="home-fit-dialog" aria-labelledby="home-google-title">
+      <dialog ref={googleDialog} className="home-fit-dialog" aria-labelledby="home-google-title" onClose={() => {
+        setGoogleMenuOpen(false);
+        setGoogleStorageResult(null);
+      }}>
         <header>
           <h2 id="home-google-title">Google Photos &amp; Storage</h2>
           <button type="button" className="secondary small" onClick={() => googleDialog.current?.close()}>Close</button>
@@ -1233,7 +1272,23 @@ function Overview({ dashboard, refresh, report, openBatch, promptedBatchActions,
           <a className="secondary" href="https://photos.google.com/" target="_blank" rel="noreferrer"><Icons.photosBrand aria-hidden="true" /> Open Google Photos</a>
           <a className="secondary" href="https://one.google.com/storage" target="_blank" rel="noreferrer"><Icons.storage aria-hidden="true" /> Open Google One Storage</a>
         </div>
-        <GoogleStorage {...googleStorage} />
+        <section className="panel google-storage photos-backup-status" aria-labelledby="photos-backup-title">
+          <header>
+            <h3 id="photos-backup-title">Google Photos Backup Status</h3>
+            <button type="button" className="secondary small" disabled={device.state !== "device" || !device.serial || refreshingPhotosBackup} onClick={refreshPhotosBackup}>
+              <Icons.refresh aria-hidden="true" className={refreshingPhotosBackup ? "spin" : undefined} />
+              {refreshingPhotosBackup ? "Refreshing…" : "Refresh"}
+            </button>
+          </header>
+          <p role="status">{photosBackupLabel ?? (
+            device.state !== "device" ? "Connect the Pixel to check its backup status."
+              : !photosBackup ? "Checking the Pixel…"
+              : photosBackup.state === "unavailable" ? "Backup Status Unavailable"
+              : "Open Google Photos on the Pixel and Tap Its Profile Icon to Show Backup Status."
+          )}</p>
+        </section>
+        {googleMenuOpen && <PixelGoogleAccounts />}
+        <GoogleStorage {...googleStorage} connectionResult={googleStorageResult} />
       </dialog>
 
       <dialog ref={queueDialog} className="home-fit-dialog" aria-labelledby="home-upcoming-title">
@@ -2845,63 +2900,9 @@ function Audit() {
   </>;
 }
 
-function AdbShellConsole({ report }: { report: (message: string, type?: Notice["type"]) => void }) {
-  const [command, setCommand] = useState("getprop ro.product.model");
-  const [running, setRunning] = useState(false);
-  const [result, setResult] = useState<{
-    command: string;
-    return_code: number;
-    stdout: string;
-    stderr: string;
-    output_truncated: boolean;
-  } | null>(null);
-  const acknowledged = useRef(false);
+const AdbTerminal = lazy(() => import("./AdbTerminal"));
 
-  async function execute() {
-    const nextCommand = command.trim();
-    if (!nextCommand || running) return;
-    if (
-      !acknowledged.current
-      && !window.confirm("ADB shell commands can change or erase data on the Pixel. Commands run with Android shell permissions and are recorded in the audit log. Continue?")
-    ) return;
-    acknowledged.current = true;
-    setRunning(true);
-    try {
-      const nextResult = await api.runAdbShell(nextCommand);
-      setResult(nextResult);
-      report(`ADB shell exited with code ${nextResult.return_code}`, nextResult.return_code ? "bad" : "good");
-    } catch (error) {
-      report(error instanceof Error ? error.message : "ADB shell command failed", "bad");
-    } finally {
-      setRunning(false);
-    }
-  }
-
-  const combinedOutput = result
-    ? [result.stdout, result.stderr && `STDERR:\n${result.stderr}`].filter(Boolean).join("\n")
-    : "";
-  return <section className="panel setting-card wide-card adb-shell-console">
-    <span className="panel-kicker">Advanced Device Console</span>
-    <h2>ADB shell</h2>
-    <p>Run a command inside Android using the currently selected USB or network ADB connection. Commands time out after 30 seconds and are recorded in the audit log.</p>
-    <label>Android shell command<textarea rows={3} spellCheck={false} value={command} onChange={(event) => setCommand(event.target.value)} onKeyDown={(event) => {
-      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-        event.preventDefault();
-        void execute();
-      }
-    }} /></label>
-    <div className="adb-shell-actions">
-      <small>Press Ctrl/⌘ + Enter to run. Do not paste commands you do not understand.</small>
-      <button type="button" className="primary small" disabled={running || !command.trim()} onClick={() => void execute()}>{running ? "Running…" : "Run command"}</button>
-    </div>
-    {result && <div className={`adb-shell-result ${result.return_code ? "failed" : "complete"}`}>
-      <div><strong>Exit code {result.return_code}</strong>{result.output_truncated && <span>Output Truncated</span>}<CopyButton text={combinedOutput || "(no output)"} label="Copy output" /></div>
-      <pre>{combinedOutput || "(command completed with no output)"}</pre>
-    </div>}
-  </section>;
-}
-
-function Settings({ report, advanced, appBuild }: { report: (message: string, type?: Notice["type"]) => void; advanced: boolean; appBuild: { version: string; revision?: string | null } | null }) {
+function Settings({ phoneName, report, advanced, appBuild }: { phoneName: string; report: (message: string, type?: Notice["type"]) => void; advanced: boolean; appBuild: { version: string; revision?: string | null } | null }) {
   const [settings, setSettings] = useState<RelaySettings | null>(null);
   const [draft, setDraft] = useState<RelaySettings | null>(null);
   const [ftpPassword, setFtpPassword] = useState("");
@@ -2909,6 +2910,7 @@ function Settings({ report, advanced, appBuild }: { report: (message: string, ty
   const [storageOptions, setStorageOptions] = useState<StorageOptions | null>(null);
   const [storageRefreshing, setStorageRefreshing] = useState(false);
   const [serverBrowserOpen, setServerBrowserOpen] = useState(false);
+  const [terminalOpened, setTerminalOpened] = useState(false);
   const liveSpeed = useLiveSpeedTest();
   const [speedTesting, setSpeedTesting] = useState(false);
   const [speedTest, setSpeedTest] = useState<AdbSpeedTestResult | null>(null);
@@ -3048,13 +3050,13 @@ function Settings({ report, advanced, appBuild }: { report: (message: string, ty
       </header>
       <div className="settings-grid">
         <section className="panel setting-card editable-card">
-          <span className="panel-kicker">Pixel Target</span>
+          <span className="panel-kicker"><span className="preserve-case">{phoneName}</span> Target</span>
           <h2>How TheDoPixel connects</h2>
           <label>Connection method
             <select value={form.connection_mode} onChange={(event) => update("connection_mode", event.target.value as "network" | "usb" | "ftp")}>
-              <option value="usb">USB · first authorized device</option>
-              <option value="network">Network ADB · use Network settings</option>
-              <option value="ftp">FTP transfers · Network ADB controls</option>
+              <option value="usb">USB · First Authorized Device</option>
+              <option value="network">Network ADB · Use Network Settings</option>
+              <option value="ftp">FTP Transfers · Network ADB Controls</option>
             </select>
           </label>
           {(form.connection_mode === "network" || form.connection_mode === "ftp") && <label>Network ADB serial<input value={form.device_serial} onChange={(event) => update("device_serial", event.target.value)} placeholder="192.168.1.35:5555" /></label>}
@@ -3117,17 +3119,19 @@ function Settings({ report, advanced, appBuild }: { report: (message: string, ty
         />
         <details className="panel settings-disclosure wide-card">
           <summary>Storage Paths and Buffer</summary>
-          <section className="panel setting-card editable-card"><label>Folder within selected Pixel storage<input value={form.destination_root} onChange={(event) => update("destination_root", event.target.value)} /></label><small className="field-hint">Use a folder beneath <code>/sdcard</code> for both internal and adopted storage.</small><div className="storage-buffer-control"><ByteSlider label="Pixel free-space buffer" value={form.reserve_bytes} minimum={0} maximum={form.pixel_internal_storage_bytes || Math.max(1, form.reserve_bytes)} disabled={!form.pixel_internal_storage_bytes} onChange={(value) => update("reserve_bytes", value)} /><small className="field-hint">{form.pixel_internal_storage_bytes ? <>Transfers pause before available Pixel storage falls below this buffer. Maximum: {bytes(form.pixel_internal_storage_bytes)} measured internal storage. The default is 10 GiB.</> : <>Connect and refresh the Pixel to measure internal storage before adjusting this buffer.</>}</small></div><label>TheDoPixel import root<div className="path-picker"><input value={form.import_root || ""} onChange={(event) => update("import_root", event.target.value)} placeholder="Absolute local or network path for browser imports" /><button type="button" className="secondary small" onClick={() => setServerBrowserOpen(true)}>Browse server…</button></div></label><small className="field-hint">Browser uploads are stored here on the Pixel Relay host.</small></section>
+          <section className="panel setting-card editable-card"><label>Folder within selected <span className="preserve-case">{phoneName}</span> storage<input value={form.destination_root} onChange={(event) => update("destination_root", event.target.value)} /></label><small className="field-hint">Use a folder beneath <code>/sdcard</code> for both internal and adopted storage.</small><div className="storage-buffer-control"><ByteSlider label={`${phoneName} Free-Space Buffer`} value={form.reserve_bytes} minimum={0} maximum={form.pixel_internal_storage_bytes || Math.max(1, form.reserve_bytes)} disabled={!form.pixel_internal_storage_bytes} onChange={(value) => update("reserve_bytes", value)} /><small className="field-hint">{form.pixel_internal_storage_bytes ? <>Transfers pause before available Pixel storage falls below this buffer. Maximum: {bytes(form.pixel_internal_storage_bytes)} measured internal storage. The default is 10 GiB.</> : <>Connect and refresh the Pixel to measure internal storage before adjusting this buffer.</>}</small></div><label>TheDoPixel import root<div className="path-picker"><input value={form.import_root || ""} onChange={(event) => update("import_root", event.target.value)} placeholder="Absolute local or network path for browser imports" /><button type="button" className="secondary small" onClick={() => setServerBrowserOpen(true)}>Browse server…</button></div></label><small className="field-hint">Browser uploads are stored here on the Pixel Relay host.</small></section>
         </details>
         {advanced && <details className="panel settings-disclosure"><summary>Transfer Limits</summary><section className="panel setting-card editable-card"><span className="panel-kicker">Batch Guardrails</span><h2>Transfer limits</h2><div className="editable-grid"><NumericSlider label="Maximum files per batch" value={form.max_batch_files} min={1} max={100000} step={1} format={(value) => value.toLocaleString()} onChange={(value) => update("max_batch_files", value)} /><ByteSlider label="Maximum bytes" value={form.max_batch_bytes} minimum={1} onChange={(value) => update("max_batch_bytes", value)} /></div><small className="field-hint">Pixel Relay also considers current Pixel free space and the safety reserve. Oversized selections are balanced into sequential parts. Once a part is fully staged, the next part can start without Google Photos confirmation if its whole payload fits; otherwise it waits for space. Files from different source folders remain separate batches.</small></section></details>}
         {advanced && <details className="panel settings-disclosure"><summary>Temperature Thresholds</summary><section className="panel setting-card editable-card"><span className="panel-kicker">Thermal Safety</span><h2>Temperature thresholds</h2><div className="editable-grid"><NumericSlider label="Pause at" value={form.pause_temperature_c} min={30} max={80} step={0.1} format={(value) => `${value.toFixed(1)} °C`} onChange={(value) => update("pause_temperature_c", value)} /><NumericSlider label="Resume below" value={form.resume_temperature_c} min={20} max={75} step={0.1} format={(value) => `${value.toFixed(1)} °C`} onChange={(value) => update("resume_temperature_c", value)} /></div><small className="field-hint">Resume must remain below the pause threshold.</small></section></details>}
         {advanced && <details className="panel settings-disclosure">
-          <summary>Pixel Storage Manager</summary>
-          <PixelStorageManager report={report} />
+          <summary><span className="preserve-case">{phoneName}</span> Storage Manager</summary>
+          <PixelStorageManager phoneName={phoneName} report={report} />
         </details>}
-        {advanced && <details className="panel settings-disclosure">
-          <summary>ADB Shell Console</summary>
-          <AdbShellConsole report={report} />
+        {advanced && <details className="panel settings-disclosure" onToggle={(event) => {
+          if (event.currentTarget.open) setTerminalOpened(true);
+        }}>
+          <summary>ADB Terminal</summary>
+          {terminalOpened && <Suspense fallback={<SectionLoader />}><AdbTerminal /></Suspense>}
         </details>}
       </div>
     </form>
@@ -3540,7 +3544,7 @@ function StorageSelector({
             {choices.options
               .filter((option) => option.selectable || option.uuid === value)
               .map((option) => <option key={option.id} value={option.uuid}>
-                {option.kind === "internal" ? "Phone internal storage" : option.label}
+                {option.kind === "internal" ? "Phone Internal Storage" : option.label}
                 {option.total_bytes ? ` · ${bytes(option.total_bytes)}` : ""}
                 {option.disk_id ? ` · ${option.disk_id}` : ""}
               </option>)}
@@ -3813,7 +3817,7 @@ function ServerDirectoryBrowser({
   );
 }
 
-function PixelStorageManager({ report }: { report: (message: string, type?: Notice["type"]) => void }) {
+function PixelStorageManager({ phoneName, report }: { phoneName: string; report: (message: string, type?: Notice["type"]) => void }) {
   const [storage, setStorage] = useState<PixelStorage | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -3886,7 +3890,7 @@ function PixelStorageManager({ report }: { report: (message: string, type?: Noti
     storage?.storage_free_bytes
   );
   return <section className="panel setting-card wide-card storage-manager">
-    <div className="storage-manager-head"><div><span className="panel-kicker">Pixel Storage Manager</span><h2>TheDoPixel files</h2></div><button type="button" className="secondary small" disabled={loading} onClick={() => void load()}><Icons.refresh /> Refresh</button></div>
+    <div className="storage-manager-head"><div><span className="panel-kicker"><span className="preserve-case">{phoneName}</span> Storage Manager</span><h2>TheDoPixel files</h2></div><button type="button" className="secondary small" disabled={loading} onClick={() => void load()}><Icons.refresh /> Refresh</button></div>
     {loading && !storage ? <SectionLoader /> : storage ? <>
       <p><code>{storage.destination_root}</code> · {storage.connection_mode.toUpperCase()}</p>
       <div className="target-capacity">

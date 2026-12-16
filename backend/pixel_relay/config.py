@@ -7,8 +7,9 @@ from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 RAW_MEDIA_EXTENSIONS = frozenset(
@@ -83,6 +84,9 @@ class Settings(BaseSettings):
     session_hours: int = 12
     secure_cookies: bool = False
     trusted_proxy: bool = False
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: SecretStr = SecretStr("")
+    google_oauth_origin: str = ""
     max_batch_files: int = 6_000
     max_batch_bytes: int = 400 * 1024**3
     reserve_bytes: int = 10 * 1024**3
@@ -108,6 +112,21 @@ class Settings(BaseSettings):
         if not value.startswith("/sdcard/") or invalid_segment:
             raise ValueError("destination_root must be a normalized path beneath /sdcard")
         return value
+
+    @field_validator("google_oauth_origin")
+    @classmethod
+    def validate_google_oauth_origin(cls, value: str) -> str:
+        origin = value.strip().rstrip("/")
+        if not origin:
+            return ""
+        url = urlsplit(origin)
+        is_local = url.hostname in {"localhost", "127.0.0.1", "::1"}
+        if (
+            not url.hostname or url.username is not None or url.path or url.query or url.fragment
+            or not (url.scheme == "https" or (url.scheme == "http" and is_local))
+        ):
+            raise ValueError("Google OAuth origin must be an HTTPS or loopback HTTP origin")
+        return origin
 
     @property
     def database_path(self) -> Path:

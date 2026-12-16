@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import codecs
 import contextlib
 import json
 import logging
 import os
 import re
+import secrets
 import shutil
 import string
 import subprocess
@@ -31,14 +33,17 @@ from fastapi import (
     Request,
     Response,
     UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
 )
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from filelock import FileLock, Timeout
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from . import __version__
-from .adb import SAFE_UUID, AdbError, parse_storage_volumes
+from .adb import ADB_SHELL_OUTPUT_LIMIT, SAFE_UUID, AdbError, parse_storage_volumes
+from .adb_terminal import open_adb_terminal
 from .auth import (
     SESSION_COOKIE,
     AuthService,
@@ -51,6 +56,7 @@ from .config import Settings, apply_persisted_settings, get_settings
 from .database import Database
 from .events import EventBroker
 from .files import atomic_upload, is_macos_metadata, local_path
+from .google_quota import CALLBACK_PATH, GoogleCallbackLogFilter, GoogleQuota, GoogleQuotaError
 from .models import (
     AdbShellRequest,
     AdbTcpipRequest,
@@ -77,6 +83,7 @@ from .transport import DeviceTransport
 from .worker import RelayWorker
 
 logger = logging.getLogger(__name__)
+google_callback_log_filter = GoogleCallbackLogFilter()
 Authenticated = Annotated[dict, Depends(require_user)]
 MutatingUser = Annotated[dict, Depends(require_csrf)]
 UploadedMedia = Annotated[UploadFile, File()]
@@ -250,6 +257,7 @@ def configure_logging(settings: Settings) -> None:
         handlers=[stream_handler, file_handler],
         force=True,
     )
+    logging.getLogger("uvicorn.access").addFilter(google_callback_log_filter)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -263,6 +271,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     adb = DeviceTransport(settings)
     events = EventBroker()
     auth = AuthService(db, settings)
+    google_quota = GoogleQuota(settings)
     worker = RelayWorker(db, repository, adb, events)
 
     @asynccontextmanager
@@ -642,6 +651,76 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @router.get("/device")
     async def device(_user: Authenticated) -> dict:
         return worker.latest_device
+
+    @router.get("/device/google-accounts")
+    async def device_google_accounts(
+        _user: Authenticated, response: Response
+    ) -> dict[str, list[str]]:
+        try:
+            accounts = await adb.google_accounts()
+        except AdbError as exc:
+            raise DomainError(
+                exc.code, "Could not read Google accounts from the Pixel", status_code=409
+            ) from exc
+        response.headers["Cache-Control"] = "no-store"
+        return {"accounts": accounts}
+
+    @router.get("/device/photos-backup")
+    async def device_photos_backup(_user: Authenticated, response: Response) -> dict:
+        response.headers["Cache-Control"] = "no-store"
+        return await adb.photos_backup_status()
+
+    @router.get("/google-storage")
+    async def google_storage(
+        _user: Authenticated, request: Request, response: Response
+    ) -> dict:
+        response.headers["Cache-Control"] = "no-store"
+        return await google_quota.status(str(request.base_url).rstrip("/"))
+
+    @router.post("/google-storage/refresh")
+    async def refresh_google_storage(
+        _user: MutatingUser, request: Request, response: Response
+    ) -> dict:
+        response.headers["Cache-Control"] = "no-store"
+        return await google_quota.status(str(request.base_url).rstrip("/"), refresh=True)
+
+    @router.post("/google-storage/connect")
+    async def connect_google_storage(
+        user: MutatingUser, request: Request, response: Response
+    ) -> dict:
+        if not google_quota.configured:
+            raise DomainError("google_oauth_unconfigured", "Configure the Google OAuth client")
+        if str(request.base_url).rstrip("/") != google_quota.origin:
+            raise DomainError("google_oauth_origin", "Use the configured dashboard address")
+        response.headers["Cache-Control"] = "no-store"
+        return {"authorization_url": await google_quota.authorization_url(user["token_hash"])}
+
+    @router.get(CALLBACK_PATH.removeprefix("/api/v1"))
+    async def google_storage_callback(
+        user: Authenticated, request: Request, state: str = "", code: str = "", error: str = ""
+    ) -> RedirectResponse:
+        result = "failed"
+        if google_quota.configured and str(request.base_url).rstrip("/") == google_quota.origin:
+            result = await google_quota.complete(
+                user["token_hash"], state, code, cancelled=error == "access_denied"
+            )
+        if result == "connected":
+            db.audit("google_storage.connect", "google_storage", None, user["user_id"])
+        return RedirectResponse(
+            f"/?google-storage={result}", status_code=303, headers={"Cache-Control": "no-store"}
+        )
+
+    @router.delete("/google-storage")
+    async def disconnect_google_storage(user: MutatingUser) -> Response:
+        try:
+            await google_quota.disconnect()
+        except (GoogleQuotaError, OSError) as exc:
+            raise DomainError(
+                "google_storage_disconnect_failed", "Couldn’t disconnect from Google. Try again.",
+                status_code=502,
+            ) from exc
+        db.audit("google_storage.disconnect", "google_storage", None, user["user_id"])
+        return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
     @router.get("/device/storage-options")
     async def device_storage_options(
@@ -1690,17 +1769,126 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await events.publish("device", {"action": "adb_server_restarted"})
         return result
 
-    @router.post("/device/adb-shell")
-    async def run_adb_shell(payload: AdbShellRequest, user: MutatingUser) -> dict:
-        if worker.active_batch_id or worker.maintenance_reason:
-            raise DomainError(
-                "device_busy",
-                "Wait for active Pixel work to finish before using the ADB shell",
-                status_code=409,
-            )
+    terminal_sessions = 0
+
+    def terminal_size(message: dict) -> tuple[int, int]:
+        rows, columns = message.get("rows"), message.get("columns")
+        if type(rows) is not int or type(columns) is not int:
+            raise ValueError("Invalid terminal size")
+        if not (1 <= rows <= 300 and 2 <= columns <= 500):
+            raise ValueError("Invalid terminal size")
+        return rows, columns
+
+    @router.websocket("/device/adb-terminal")
+    async def adb_terminal(websocket: WebSocket) -> None:
+        nonlocal terminal_sessions
+        scheme = "https" if websocket.url.scheme == "wss" else "http"
+        token = websocket.cookies.get(SESSION_COOKIE)
+        user = auth.get_session(token) if token else None
+        if not user or websocket.headers.get("origin") != f"{scheme}://{websocket.url.netloc}":
+            await websocket.close(code=1008)
+            return
+
+        await websocket.accept()
+        try:
+            async with asyncio.timeout(5):
+                hello = await websocket.receive_json()
+            csrf = hello.get("csrf_token") if isinstance(hello, dict) else None
+            if not isinstance(csrf, str) or not secrets.compare_digest(
+                csrf.encode(), user["csrf_token"].encode()
+            ):
+                raise ValueError("Invalid terminal authorization")
+            rows, columns = terminal_size(hello)
+        except (TimeoutError, ValueError, KeyError):
+            await websocket.close(code=1008, reason="Terminal authorization failed")
+            return
+        except WebSocketDisconnect:
+            return
+        if terminal_sessions >= 4:
+            await websocket.close(code=1013, reason="Close another ADB terminal and try again")
+            return
+
+        terminal_sessions += 1
+        try:
+            adb_client = adb.terminal_adb()
+            target = "USB" if adb_client.connection_mode == "usb" else adb_client.serial
+            expiration = datetime.fromisoformat(user["expires_at"])
+            seconds = (expiration - datetime.now(UTC)).total_seconds()
+            async with (
+                asyncio.timeout(seconds),
+                open_adb_terminal(adb_client, rows, columns) as tty,
+            ):
+                db.audit("device.adb_terminal_open", "device", target, user["user_id"])
+
+                async def read_output() -> None:
+                    while data := await tty.read():
+                        await websocket.send_bytes(data)
+
+                async def read_input() -> None:
+                    while True:
+                        message = await websocket.receive()
+                        if message["type"] == "websocket.disconnect":
+                            return
+                        data = message.get("bytes")
+                        if data is not None:
+                            if len(data) > 64 * 1024:
+                                raise ValueError("Terminal input is too large")
+                            await tty.write(data)
+                        else:
+                            size = json.loads(message["text"])
+                            if not isinstance(size, dict):
+                                raise ValueError("Invalid terminal size")
+                            tty.resize(*terminal_size(size))
+
+                try:
+                    try:
+                        async with asyncio.timeout(8):
+                            first_output = await tty.read()
+                    except TimeoutError:
+                        await websocket.close(code=1013, reason="The Pixel did not open a shell")
+                        return
+                    if not first_output:
+                        await websocket.close(code=1011, reason="ADB shell closed during startup")
+                        return
+                    await websocket.send_text("ready")
+                    await websocket.send_bytes(first_output)
+                    output = asyncio.create_task(read_output())
+                    input_task = asyncio.create_task(read_input())
+                    try:
+                        done, _ = await asyncio.wait(
+                            (output, input_task), return_when=asyncio.FIRST_COMPLETED
+                        )
+                        for task in done:
+                            task.result()
+                        if input_task not in done:
+                            await websocket.close()
+                    finally:
+                        output.cancel()
+                        input_task.cancel()
+                        await asyncio.gather(output, input_task, return_exceptions=True)
+                finally:
+                    db.audit("device.adb_terminal_close", "device", target, user["user_id"])
+        except WebSocketDisconnect:
+            pass
+        except TimeoutError:
+            await websocket.close(code=1008, reason="Sign in again to open the terminal")
+        except (ValueError, KeyError):
+            await websocket.close(code=1003, reason="Invalid terminal message")
+        except OSError:
+            with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+                await websocket.close(code=1011, reason="ADB terminal connection ended")
+        finally:
+            terminal_sessions -= 1
+
+    def adb_shell_command(payload: AdbShellRequest) -> str:
         command = payload.command.strip()
         if not command or "\x00" in command:
             raise DomainError("invalid_adb_command", "ADB shell command is empty")
+        return command
+
+    @router.post("/device/adb-shell")
+    async def run_adb_shell(payload: AdbShellRequest, user: MutatingUser) -> dict:
+        command = adb_shell_command(payload)
         try:
             result = await adb.advanced_shell(command, timeout=payload.timeout_seconds)
         except (AdbError, ValueError) as exc:
@@ -1708,12 +1896,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 getattr(exc, "code", "invalid_adb_command"), str(exc), status_code=409
             ) from exc
 
-        output_limit = 128 * 1024
-
         def bounded(value: str) -> tuple[str, bool]:
-            if len(value) <= output_limit:
+            if len(value) <= ADB_SHELL_OUTPUT_LIMIT:
                 return value, False
-            return f"{value[:output_limit]}\n… output truncated by TheDoPixel", True
+            return f"{value[:ADB_SHELL_OUTPUT_LIMIT]}\n… output truncated by TheDoPixel", True
 
         stdout, stdout_truncated = bounded(result.stdout)
         stderr, stderr_truncated = bounded(result.stderr)
@@ -1736,6 +1922,83 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "stderr": stderr,
             "output_truncated": stdout_truncated or stderr_truncated,
         }
+
+    @router.post("/device/adb-shell/stream")
+    async def stream_adb_shell(payload: AdbShellRequest, user: MutatingUser) -> StreamingResponse:
+        command = adb_shell_command(payload)
+        target = settings.device_serial if settings.connection_mode in {"network", "ftp"} else "USB"
+
+        async def generate():
+            messages: asyncio.Queue[dict] = asyncio.Queue()
+            remaining = dict.fromkeys(("stdout", "stderr"), ADB_SHELL_OUTPUT_LIMIT)
+            decoders = {
+                stream: codecs.getincrementaldecoder("utf-8")(errors="replace")
+                for stream in remaining
+            }
+            truncated = False
+
+            def output(stream: str, chunk: bytes) -> None:
+                nonlocal truncated
+                retained = chunk[:remaining[stream]]
+                remaining[stream] -= len(retained)
+                truncated = truncated or len(retained) < len(chunk)
+                text = decoders[stream].decode(retained)
+                if text:
+                    messages.put_nowait({"type": "output", "stream": stream, "text": text})
+
+            async def execute() -> None:
+                final = {"type": "error", "message": "ADB shell stopped"}
+                return_code = None
+                try:
+                    result = await adb.advanced_shell(
+                        command, timeout=payload.timeout_seconds, output_callback=output
+                    )
+                    return_code = result.returncode
+                    for stream, decoder in decoders.items():
+                        text = decoder.decode(b"", final=True)
+                        if text:
+                            messages.put_nowait({"type": "output", "stream": stream, "text": text})
+                    final = {
+                        "type": "exit",
+                        "return_code": return_code,
+                        "output_truncated": truncated,
+                    }
+                except (AdbError, ValueError) as exc:
+                    final = {"type": "error", "message": str(exc)}
+                except Exception:
+                    logger.exception("ADB shell stream failed")
+                    final = {"type": "error", "message": "ADB shell command failed"}
+                finally:
+                    try:
+                        db.audit(
+                            "device.adb_shell", "device", target, user["user_id"],
+                            {
+                                "command": command,
+                                "timeout_seconds": payload.timeout_seconds,
+                                "return_code": return_code,
+                                "output_truncated": truncated,
+                            },
+                        )
+                    finally:
+                        messages.put_nowait(final)
+
+            task = asyncio.create_task(execute())
+            try:
+                while True:
+                    message = await messages.get()
+                    yield json.dumps(message) + "\n"
+                    if message["type"] != "output":
+                        break
+            finally:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+
+        return StreamingResponse(
+            generate(),
+            media_type="application/x-ndjson",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
 
     def publish_speed_progress(test_id: uuid.UUID) -> SpeedProgress:
         loop = asyncio.get_running_loop()
