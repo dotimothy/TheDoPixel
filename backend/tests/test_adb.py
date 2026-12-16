@@ -18,8 +18,10 @@ from pixel_relay.adb import (
     parse_connectivity,
     parse_df,
     parse_du_inventory,
+    parse_google_photos_backup,
     parse_ipv4_addresses,
     parse_port_listeners,
+    parse_primary_google_accounts,
     parse_storage_service_dump,
     parse_storage_volumes,
     primary_storage_move_guidance,
@@ -195,6 +197,39 @@ async def test_storage_devices_ignores_empty_usb_bridge(
     assert ignored["ignored_reason"] == "empty_usb_bridge"
     assert ignored["size_bytes"] == -1
     assert ignored["volumes"] == []
+
+
+def test_parse_primary_google_accounts_ignores_other_profiles_and_sections() -> None:
+    output = """
+    User UserInfo{0:Owner:13}:
+      Accounts: 3
+        Account {name=first@example.com, type=com.google}
+        Account {name=local, type=org.example}
+        Account {name=second@example.com, type=com.google}
+
+      Account visibility:
+        Account {name=old@example.com, type=com.google}
+    User UserInfo{10:Work:30}:
+      Accounts: 1
+        Account {name=work@example.com, type=com.google}
+    """
+    assert parse_primary_google_accounts(output) == ["first@example.com", "second@example.com"]
+    assert parse_primary_google_accounts("User UserInfo{0:Owner:13}:\n  Accounts: 0") == []
+
+
+def test_google_photos_backup_status_reads_profile_card_only() -> None:
+    output = """<?xml version="1.0"?>
+    <hierarchy>
+      <node package="com.google.android.apps.photos"
+        resource-id="com.google.android.apps.photos:id/title" text="Backup complete" />
+      <node package="com.google.android.apps.photos"
+        resource-id="com.google.android.apps.photos:id/og_bento_card_subtitle"
+        text="Backing up • 1,042 items left" />
+    </hierarchy>
+    UI hierchary dumped to: /dev/tty
+    """
+    assert parse_google_photos_backup(output) == ("Backing up", 1042)
+    assert parse_google_photos_backup("<hierarchy></hierarchy>") == (None, None)
 
 
 def test_parse_active_pixel_network_settings() -> None:
@@ -598,7 +633,8 @@ async def test_internal_storage_is_ready_without_an_adopted_uuid(
         storage_free_bytes=10 * 1024**3,
     )
 
-    async def read_snapshot(_expected_uuid: str = "") -> DeviceSnapshot:
+    async def read_snapshot(_expected_uuid: str = "", *, readiness_only: bool) -> DeviceSnapshot:
+        assert readiness_only
         return snapshot
 
     monkeypatch.setattr(adb, "snapshot", read_snapshot)
@@ -679,7 +715,8 @@ async def test_ensure_ready_uses_snapshot_storage_diagnostic(
         error="Unlock the Pixel and refresh the device.",
     )
 
-    async def read_snapshot(_expected_uuid: str = "") -> DeviceSnapshot:
+    async def read_snapshot(_expected_uuid: str = "", *, readiness_only: bool) -> DeviceSnapshot:
+        assert readiness_only
         return snapshot
 
     monkeypatch.setattr(adb, "snapshot", read_snapshot)

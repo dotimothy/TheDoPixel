@@ -15,6 +15,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
+from xml.etree import ElementTree
 
 from .config import Settings
 from .files import sha256_file
@@ -29,6 +30,16 @@ SAFE_PHYSICAL_VOLUME_ID = re.compile(r"^(?:public|private|stub):\d+,\d+$")
 SAFE_BATCH_DIRECTORY_NAME = re.compile(r"^[0-9a-f]{32}$")
 ANDROID_USER_INFO = re.compile(r"^\s*UserInfo\{(\d+):([^:}]*):[^}]*\}")
 ANDROID_USER_STATE = re.compile(r"^\s*State:\s*(\S+)")
+GOOGLE_PHOTOS_PACKAGE = "com.google.android.apps.photos"
+ADB_SHELL_OUTPUT_LIMIT = 128 * 1024
+PHOTOS_BACKUP_LABELS = (
+    ("Getting ready to back up", r"\b(?:getting ready to back up|preparing backup)\b"),
+    ("Backup paused", r"\bbackup (?:is )?paused\b"),
+    ("Waiting for Wi-Fi", r"\bwaiting for wi-fi\b"),
+    ("Backup is off", r"\bbackup (?:is )?off\b"),
+    ("Backing up", r"\bbacking up\b"),
+    ("Backup complete", r"\bbackup complete\b"),
+)
 
 
 def validate_generated_batch_directory(path: str, destination_root: str) -> str:
@@ -126,6 +137,60 @@ def locked_android_user_guidance(users: list[dict[str, Any]]) -> str | None:
         "the named profile, unlock it if prompted, keep the Owner home screen unlocked, "
         "then retry the migration."
     )
+
+
+def parse_primary_google_accounts(output: str) -> list[str]:
+    """Read the primary user's registered Google accounts from Android's account list."""
+    primary = re.search(
+        r"(?ms)^[ \t]*User UserInfo\{0:[^\n]+\n(.*?)(?=^[ \t]*User UserInfo\{|\Z)",
+        output,
+    )
+    if primary is None:
+        raise AdbError("Android did not report the primary user's account list")
+    account_list = re.search(r"(?m)^[ \t]*Accounts:[ \t]*(\d+)[ \t]*$", primary[1])
+    if account_list is None:
+        raise AdbError("Android did not report the primary user's account list")
+    count = int(account_list[1])
+    rows = primary[1][account_list.end():].splitlines()[1:count + 1]
+    accounts = []
+    if len(rows) != count:
+        raise AdbError("Android returned an incomplete account list")
+    for row in rows:
+        account = re.fullmatch(r"\s*Account\s*\{name=(.+),\s*type=([^}]+)\}\s*", row)
+        if account is None:
+            raise AdbError("Android returned an unrecognized account entry")
+        if account[2] == "com.google":
+            accounts.append(account[1])
+    return list(dict.fromkeys(accounts))
+
+
+def parse_google_photos_backup(output: str) -> tuple[str | None, int | None]:
+    """Read the backup status shown in the Google Photos profile card."""
+    start = output.find("<hierarchy")
+    end = output.rfind("</hierarchy>")
+    if start < 0 or end < start:
+        return None, None
+    try:
+        hierarchy = ElementTree.fromstring(output[start:end + len("</hierarchy>")])
+    except ElementTree.ParseError:
+        return None, None
+    fields = []
+    for node in hierarchy.iter("node"):
+        resource = node.get("resource-id", "")
+        if node.get("package") == GOOGLE_PHOTOS_PACKAGE and resource.startswith(
+            f"{GOOGLE_PHOTOS_PACKAGE}:id/"
+        ):
+            name = resource.rsplit("/", 1)[-1]
+            if name == "og_bento_card_subtitle" or "backup_status" in name:
+                fields.extend((node.get("text", ""), node.get("content-desc", "")))
+
+    displayed = " ".join(fields)
+    status = next(
+        (label for label, pattern in PHOTOS_BACKUP_LABELS if re.search(pattern, displayed, re.I)),
+        None,
+    )
+    remaining = re.search(r"\b(\d+(?:,\d{3})*)\s+items?\s+left\b", displayed, re.I)
+    return status, int(remaining[1].replace(",", "")) if remaining else None
 
 
 def shared_storage_guidance(
@@ -327,6 +392,9 @@ class SafeAdb:
         timeout: int | None = None,
         check: bool = True,
         stderr_callback: Callable[[bytes], None] | None = None,
+        stdout_callback: Callable[[bytes], None] | None = None,
+        capture_limit: int | None = None,
+        log_output: bool = True,
     ) -> CommandResult:
         effective_timeout = timeout or self.settings.command_timeout_seconds
         started = time.perf_counter()
@@ -336,19 +404,25 @@ class SafeAdb:
             "timeout_seconds": effective_timeout,
         }
         async def communicate(command: asyncio.subprocess.Process) -> tuple[bytes, bytes]:
-            if stderr_callback is None:
+            if stdout_callback is None and stderr_callback is None:
                 return await command.communicate()
             assert command.stdout and command.stderr
 
-            async def read_stderr(stream: asyncio.StreamReader) -> bytes:
+            async def read_output(
+                stream: asyncio.StreamReader, callback: Callable[[bytes], None] | None
+            ) -> bytes:
                 output = bytearray()
                 while chunk := await stream.read(4096):
+                    if capture_limit is not None:
+                        chunk = chunk[:max(0, capture_limit - len(output))]
                     output.extend(chunk)
-                    stderr_callback(chunk)
+                    if callback and chunk:
+                        callback(chunk)
                 return bytes(output)
 
             stdout, stderr = await asyncio.gather(
-                command.stdout.read(), read_stderr(command.stderr)
+                read_output(command.stdout, stdout_callback),
+                read_output(command.stderr, stderr_callback),
             )
             await command.wait()
             return stdout, stderr
@@ -418,8 +492,8 @@ class SafeAdb:
                     ),
                     "stdout_bytes": len(stdout_bytes),
                     "stderr_bytes": len(stderr_bytes),
-                    "stdout_preview": output_preview(stdout_bytes),
-                    "stderr_preview": output_preview(stderr_bytes),
+                    "stdout_preview": output_preview(stdout_bytes) if log_output else None,
+                    "stderr_preview": output_preview(stderr_bytes) if log_output else None,
                 }
             },
         )
@@ -454,10 +528,26 @@ class SafeAdb:
             check=check,
         )
 
-    async def advanced_shell(self, command: str, *, timeout: int = 30) -> CommandResult:
+    async def advanced_shell(
+        self,
+        command: str,
+        *,
+        timeout: int = 30,
+        output_callback: Callable[[str, bytes], None] | None = None,
+    ) -> CommandResult:
         """Run an operator-supplied command only inside the Android shell."""
         if not command.strip() or "\x00" in command:
             raise ValueError("ADB shell command cannot be empty or contain a null byte")
+        if output_callback is not None:
+            return await self._run(
+                [*self.selector, "shell", command],
+                timeout=timeout,
+                check=False,
+                stdout_callback=lambda chunk: output_callback("stdout", chunk),
+                stderr_callback=lambda chunk: output_callback("stderr", chunk),
+                capture_limit=ADB_SHELL_OUTPUT_LIMIT + 1,
+                log_output=False,
+            )
         return await self._run(
             [*self.selector, "shell", command],
             timeout=timeout,
@@ -470,6 +560,54 @@ class SafeAdb:
         state = await self._run([*self.selector, "get-state"], check=False)
         if state.stdout != "device":
             raise DeviceOffline(f"Pixel state is {state.stdout or state.stderr or 'unavailable'}")
+
+    async def google_accounts(self) -> list[str]:
+        try:
+            async with asyncio.timeout(self.settings.command_timeout_seconds):
+                await self.connect()
+                result = await self._run(
+                    [*self.selector, "shell", "dumpsys account"], check=False, log_output=False
+                )
+        except TimeoutError as exc:
+            raise AdbError("Timed out reading Google accounts from the Pixel") from exc
+        if result.returncode:
+            raise AdbError("ADB could not read the Pixel's account list")
+        return parse_primary_google_accounts(result.stdout)
+
+    async def photos_backup_status(self) -> dict[str, str | int | None]:
+        selector = self.selector
+        unavailable = {"state": "unavailable", "label": None, "items_left": None}
+        try:
+            async with asyncio.timeout(12):
+                activities = await self._run(
+                    [*selector, "shell", "dumpsys activity activities"],
+                    check=False,
+                    log_output=False,
+                )
+                if activities.returncode:
+                    return unavailable
+                resumed = re.findall(
+                    r"^[ \t]*(?:mResumedActivity|topResumedActivity):[^\n]+",
+                    activities.stdout,
+                    re.M,
+                )
+                if not any(f" {GOOGLE_PHOTOS_PACKAGE}/" in line for line in resumed):
+                    return {"state": "not_open", "label": None, "items_left": None}
+                screen = await self._run(
+                    [*selector, "exec-out", "uiautomator", "dump", "--compressed", "/dev/tty"],
+                    check=False,
+                    log_output=False,
+                )
+        except (AdbError, TimeoutError):
+            return unavailable
+        if screen.returncode or "<hierarchy" not in screen.stdout:
+            return unavailable
+        label, remaining = parse_google_photos_backup(screen.stdout)
+        return {
+            "state": "visible" if label is not None or remaining is not None else "not_visible",
+            "label": label,
+            "items_left": remaining,
+        }
 
     async def restart_server(self) -> dict[str, Any]:
         """Restart only the local ADB host server using fixed commands."""
@@ -588,7 +726,9 @@ class SafeAdb:
             "port_diagnostics": port_diagnostics,
         }
 
-    async def snapshot(self, expected_uuid: str = "") -> DeviceSnapshot:
+    async def snapshot(
+        self, expected_uuid: str = "", *, readiness_only: bool = False
+    ) -> DeviceSnapshot:
         from datetime import UTC, datetime
 
         snapshot = DeviceSnapshot(
@@ -624,24 +764,18 @@ class SafeAdb:
         snapshot.temperature_c = battery.get("temperature_c")
         snapshot.charging = battery.get("charging")
         snapshot.battery_status = battery.get("status")
-        snapshot.model = await optional("getprop", "ro.product.model") or None
-        snapshot.android_version = await optional("getprop", "ro.build.version.release") or None
         snapshot.primary_storage_uuid = await optional("sm", "get-primary-storage-uuid") or None
-        snapshot.disks = split_lines(await optional("sm", "list-disks"))
-        snapshot.volumes = split_lines(await optional("sm", "list-volumes", "all"))
         storage_result = await optional_result("df", "-k", "/sdcard")
         storage = parse_df(f"{storage_result.stdout}\n{storage_result.stderr}")
         if storage:
             snapshot.storage_total_bytes = storage["total"] * 1024
             snapshot.storage_used_bytes = storage["used"] * 1024
             snapshot.storage_free_bytes = storage["free"] * 1024
-        internal_storage = parse_df(await optional("df", "-k", "/data"))
-        if internal_storage:
-            snapshot.internal_storage_total_bytes = internal_storage["total"] * 1024
-            snapshot.internal_storage_free_bytes = internal_storage["free"] * 1024
         snapshot.storage_ready = bool(
             storage and (not expected_uuid or snapshot.primary_storage_uuid == expected_uuid)
         )
+        if not readiness_only or not snapshot.storage_ready:
+            snapshot.volumes = split_lines(await optional("sm", "list-volumes", "all"))
         if not snapshot.storage_ready:
             alternate_storage = None
             user_unlocked = None
@@ -664,6 +798,15 @@ class SafeAdb:
                 alternate_path_available=bool(alternate_storage),
                 volumes=snapshot.volumes,
             )
+        if readiness_only:
+            return snapshot
+        snapshot.model = await optional("getprop", "ro.product.model") or None
+        snapshot.android_version = await optional("getprop", "ro.build.version.release") or None
+        snapshot.disks = split_lines(await optional("sm", "list-disks"))
+        internal_storage = parse_df(await optional("df", "-k", "/data"))
+        if internal_storage:
+            snapshot.internal_storage_total_bytes = internal_storage["total"] * 1024
+            snapshot.internal_storage_free_bytes = internal_storage["free"] * 1024
         routes = await optional("ip", "route")
         connectivity = parse_connectivity(await optional("dumpsys", "connectivity"))
         snapshot.network_type = connectivity.get("network_type")
@@ -686,7 +829,7 @@ class SafeAdb:
         return snapshot
 
     async def ensure_ready(self, expected_uuid: str) -> DeviceSnapshot:
-        snapshot = await self.snapshot(expected_uuid)
+        snapshot = await self.snapshot(expected_uuid, readiness_only=True)
         if snapshot.state != "device":
             raise DeviceOffline(snapshot.error or "Pixel is offline")
         if not snapshot.storage_ready:

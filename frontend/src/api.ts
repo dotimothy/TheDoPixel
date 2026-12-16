@@ -10,6 +10,8 @@ import type {
   Dashboard,
   DeviceTelemetry,
   Device,
+  GoogleStorageStatus,
+  PhotosBackupStatus,
   PixelStorage,
   QueueSummary,
   RelaySettings,
@@ -59,7 +61,7 @@ function apiErrorDetails(payload: unknown, status: number): { message: string; c
   return { message: `Request failed (${status})`, code };
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function fetchResponse(path: string, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers);
   if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
   if (init.method && !["GET", "HEAD"].includes(init.method)) headers.set("X-CSRF-Token", csrfToken);
@@ -74,7 +76,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const error = apiErrorDetails(payload, response.status);
     throw new ApiError(error.message, response.status, error.code);
   }
-  return response.json() as Promise<T>;
+  return response;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return (await fetchResponse(path, init)).json() as Promise<T>;
 }
 
 function speedTestPath(path: string, testId?: string): string {
@@ -105,6 +111,16 @@ export const api = {
   stopQueue: () => request<QueueSummary>("/queue/stop", { method: "POST" }),
   startQueue: () => request<QueueSummary>("/queue/start", { method: "POST" }),
   device: () => request<Device>("/device"),
+  deviceGoogleAccounts: (signal: AbortSignal) =>
+    request<{ accounts: string[] }>("/device/google-accounts", { signal }),
+  devicePhotosBackup: (signal: AbortSignal) =>
+    request<PhotosBackupStatus>("/device/photos-backup", { signal }),
+  googleStorage: (signal: AbortSignal) => request<GoogleStorageStatus>("/google-storage", { signal }),
+  refreshGoogleStorage: (signal: AbortSignal) =>
+    request<GoogleStorageStatus>("/google-storage/refresh", { method: "POST", signal }),
+  connectGoogleStorage: () =>
+    request<{ authorization_url: string }>("/google-storage/connect", { method: "POST" }),
+  disconnectGoogleStorage: async () => { await fetchResponse("/google-storage", { method: "DELETE" }); },
   refreshDevice: () => request<Device>("/device/refresh", { method: "POST" }),
   restartAdbServer: () =>
     request<{
@@ -125,6 +141,48 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ command, timeout_seconds: timeoutSeconds })
     }),
+  openAdbTerminal: (rows: number, columns: number) => {
+    const url = new URL("/api/v1/device/adb-terminal", window.location.href);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    const socket = new WebSocket(url);
+    socket.binaryType = "arraybuffer";
+    socket.addEventListener("open", () => socket.send(JSON.stringify({
+      csrf_token: csrfToken, rows, columns,
+    })), { once: true });
+    return socket;
+  },
+  streamAdbShell: async (command: string, onOutput: (text: string) => void, signal: AbortSignal) => {
+    const response = await fetchResponse("/device/adb-shell/stream", {
+      method: "POST",
+      body: JSON.stringify({ command }),
+      signal,
+    });
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error("ADB shell did not return an output stream");
+    const decoder = new TextDecoder();
+    let pending = "";
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        pending += decoder.decode(value, { stream: true });
+        const lines = pending.split("\n");
+        pending = lines.pop() ?? "";
+        for (const line of lines) {
+          const event = JSON.parse(line) as
+            | { type: "output"; text: string }
+            | { type: "exit"; return_code: number; output_truncated: boolean }
+            | { type: "error"; message: string };
+          if (event.type === "output") onOutput(event.text);
+          else if (event.type === "exit") return event;
+          else throw new Error(event.message);
+        }
+      }
+      throw new Error("ADB shell disconnected before reporting an exit code");
+    } finally {
+      reader.releaseLock();
+    }
+  },
   adbSpeedTest: (testId?: string) =>
     request<AdbSpeedTestResult>(speedTestPath("/device/adb-speed-test", testId), { method: "POST" }),
   internetSpeedTest: (testId?: string, signal?: AbortSignal) =>

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Back up photos and videos through a Google Pixel with TheDoPixel, a self-hosted backup relay.">
+    <meta name="theme-color" content="#05070e">
+    <title>TheDoPixel: Backup Relay</title>
+    <link rel="icon" href="media/app-icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="site.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#content">Skip to Content</a>
+    <header class="topbar">
+      <div class="wrap topbar-inner">
+        <a class="brand" href="./">
+          <img src="media/app-icon.svg" width="38" height="38" alt="">
+          <span><strong>TheDoPixel</strong><small>Backup Relay</small></span>
+        </a>
+        <nav aria-label="Project">
+          <a href="#workflow">Workflow</a>
+          <a href="#install">Install</a>
+          <a class="button secondary" href="https://github.com/dotimothy/TheDoPixel">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="content" class="wrap">
+      <section class="hero" aria-labelledby="hero-title">
+        <img class="banner" src="media/thedopixel-banner.webp" alt="TheDoPixel Backup Relay banner">
+        <div class="hero-copy">
+          <h1 id="hero-title">Back Up Your Photos Through a Pixel</h1>
+          <p>TheDoPixel runs on your computer and moves photos and videos to a Pixel for Google Photos backup. Track each batch and reclaim space on the phone after you verify the backup.</p>
+          <div class="actions">
+            <a class="button primary" href="#install">Install TheDoPixel</a>
+            <a class="button secondary" href="https://github.com/dotimothy/TheDoPixel#using-the-dashboard">Read the Dashboard Guide</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="workflow" class="section" aria-labelledby="workflow-title">
+        <h2 id="workflow-title">Backup Workflow</h2>
+        <ol class="workflow">
+          <li class="panel">
+            <h3>Choose Photos</h3>
+            <p>Scan folders on the relay host or upload media through the dashboard. Select the files you want to send.</p>
+          </li>
+          <li class="panel">
+            <h3>Queue a Batch</h3>
+            <p>Review the batch plan and watch the relay copy, check, and index each file on the Pixel.</p>
+          </li>
+          <li class="panel">
+            <h3>Verify and Clean Up</h3>
+            <p>Confirm the files in Google Photos, then remove temporary copies from the phone while keeping the source originals.</p>
+          </li>
+        </ol>
+        <figure class="panel dashboard-preview">
+          <img src="media/dashboard-walkthrough.png" width="1320" height="660" alt="Two demo batches queued in the TheDoPixel dashboard">
+          <figcaption>Two demo source folders queued from the dashboard. <a href="https://github.com/dotimothy/TheDoPixel#using-the-dashboard">Follow the walkthrough</a>.</figcaption>
+        </figure>
+      </section>
+
+      <section id="install" class="section" aria-labelledby="install-title">
+        <h2 id="install-title">Install TheDoPixel</h2>
+        <p>Download or clone the repository and run the installer on the computer that will host the dashboard.</p>
+        <div class="install-grid">
+          <article class="panel">
+            <h3>Windows</h3>
+            <pre><code>install-windows.bat</code></pre>
+            <a href="https://github.com/dotimothy/TheDoPixel#windows-quick-install">Windows Setup</a>
+          </article>
+          <article class="panel">
+            <h3>macOS and Linux</h3>
+            <pre><code>chmod +x install-unix.sh
+./install-unix.sh</code></pre>
+            <a href="https://github.com/dotimothy/TheDoPixel#macos-and-linux">macOS and Linux Setup</a>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap footer">
+      <span>TheDoPixel · Backup Relay</span>
+      <a href="https://github.com/dotimothy/TheDoPixel/blob/main/LICENSE">License</a>
+    </footer>
+  </body>
+</html>

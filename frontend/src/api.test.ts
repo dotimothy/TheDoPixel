@@ -171,3 +171,33 @@ describe("storage adoption API", () => {
     );
   });
 });
+
+describe("ADB terminal stream", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("displays split output frames before the command exits", async () => {
+    const encoder = new TextEncoder();
+    const onOutput = vi.fn();
+    const { readable, writable } = new TransformStream<Uint8Array>();
+    const writer = writable.getWriter();
+    const fetchMock = vi.fn().mockResolvedValue(new Response(readable));
+    vi.stubGlobal("fetch", fetchMock);
+    const signal = new AbortController().signal;
+
+    const exit = api.streamAdbShell("printf relay", onOutput, signal);
+    await writer.write(encoder.encode('{"type":"output","text":"re'));
+    await writer.write(encoder.encode('lay"}\n'));
+    await vi.waitFor(() => expect(onOutput).toHaveBeenCalledWith("relay"));
+
+    await writer.write(encoder.encode('{"type":"exit","return_code":0,"output_truncated":false}\n'));
+    await writer.close();
+    await expect(exit).resolves.toMatchObject({ return_code: 0, output_truncated: false });
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/device/adb-shell/stream", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ command: "printf relay" }),
+      signal,
+    }));
+  });
+});

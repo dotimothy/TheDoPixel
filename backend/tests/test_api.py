@@ -1,21 +1,29 @@
 import asyncio
+import base64
+import hashlib
 import json
 import subprocess
 import threading
 import time
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
+import httpx
+import pytest
 from fastapi.testclient import TestClient
 from pixel_relay import api as api_module
 from pixel_relay import config as config_module
+from pixel_relay import google_quota
 from pixel_relay.adb import AdbError
 from pixel_relay.api import create_app
 from pixel_relay.auth import AuthService
 from pixel_relay.config import Settings
 from pixel_relay.database import Database
 from pixel_relay.states import ItemState
+from starlette.websockets import WebSocketDisconnect
 
 
 def configured_app(tmp_path: Path):
@@ -55,6 +63,129 @@ def test_health_is_public_but_dashboard_is_private(tmp_path: Path) -> None:
         assert client.get("/api/v1/dashboard").status_code == 401
 
 
+def test_device_google_accounts_requires_sign_in_and_prevents_caching(
+    tmp_path: Path, monkeypatch
+) -> None:
+    app = configured_app(tmp_path)
+
+    async def google_accounts() -> list[str]:
+        return ["relay@example.com"]
+
+    monkeypatch.setattr(app.state.adb, "google_accounts", google_accounts)
+    with TestClient(app) as client:
+        endpoint = "/api/v1/device/google-accounts"
+        assert client.get(endpoint).status_code == 401
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"username": "admin", "password": "a secure local password"},
+        )
+        assert login.status_code == 200
+        response = client.get(endpoint)
+        assert response.json() == {"accounts": ["relay@example.com"]}
+        assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_google_storage_connect_refresh_restart_and_disconnect(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("PIXEL_RELAY_GOOGLE_OAUTH_CLIENT_ID", "quota-client")
+    monkeypatch.setenv("PIXEL_RELAY_GOOGLE_OAUTH_CLIENT_SECRET", "quota-secret")
+    app = configured_app(tmp_path)
+    origin = "http://127.0.0.1:8741"
+    endpoint = "/api/v1/google-storage"
+    google_calls = []
+    challenge = ""
+    quota_reads = 0
+
+    def google(request):
+        nonlocal quota_reads
+        google_calls.append(request.url.path)
+        fields = parse_qs(request.content.decode())
+        if request.url.path == "/token":
+            assert fields["client_secret"] == ["quota-secret"]
+            if fields["grant_type"] == ["authorization_code"]:
+                assert fields["redirect_uri"] == [origin + google_quota.CALLBACK_PATH]
+                assert fields["code"] == ["code"]
+                verifier = hashlib.sha256(fields["code_verifier"][0].encode()).digest()
+                assert base64.urlsafe_b64encode(verifier).decode().rstrip("=") == challenge
+                return httpx.Response(200, json={
+                    "access_token": "access", "refresh_token": "refresh", "expires_in": 3600,
+                })
+            assert fields["grant_type"] == ["refresh_token"]
+            assert fields["refresh_token"] == ["refresh"]
+            return httpx.Response(200, json={"access_token": "access", "expires_in": 3600})
+        if request.url.path == "/revoke":
+            assert fields == {"token": ["refresh"]}
+            return httpx.Response(200)
+        assert request.url.path == "/drive/v3/about"
+        assert request.headers["Authorization"] == "Bearer access"
+        assert request.url.params["fields"] == "user(emailAddress),storageQuota(usage,limit)"
+        quota_reads += 1
+        storage = {"usage": str(quota_reads * 1000)}
+        if quota_reads == 1:
+            storage["limit"] = "15000"
+        return httpx.Response(200, json={
+            "user": {"emailAddress": "backup@example.com"}, "storageQuota": storage,
+        })
+
+    http_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        google_quota.httpx, "AsyncClient",
+        lambda **kwargs: http_client(transport=httpx.MockTransport(google), **kwargs),
+    )
+    credentials = {"username": "admin", "password": "a secure local password"}
+    with TestClient(app, base_url=origin) as client:
+        assert client.get(endpoint).status_code == 401
+        csrf = client.post("/api/v1/auth/login", json=credentials).json()["csrf_token"]
+        headers = {"X-CSRF-Token": csrf}
+        assert client.get(endpoint).json()["state"] == "disconnected"
+        assert client.post(f"{endpoint}/connect").status_code == 403
+        wrong_origin = client.post(
+            f"{endpoint}/connect", headers={**headers, "Host": "localhost:8741"}
+        )
+        assert wrong_origin.json()["code"] == "google_oauth_origin"
+        start = client.post(f"{endpoint}/connect", headers=headers)
+        consent_url = urlsplit(start.json()["authorization_url"])
+        consent = parse_qs(consent_url.query)
+        assert consent_url.netloc == "accounts.google.com"
+        assert consent["scope"] == [google_quota.SCOPE]
+        assert consent["access_type"] == ["offline"]
+        assert consent["code_challenge_method"] == ["S256"]
+        challenge = consent["code_challenge"][0]
+        params = {"state": consent["state"][0], "code": "code"}
+
+        cookie = client.cookies.get("pixel_relay_session")
+        client.post("/api/v1/auth/login", json=credentials)
+        invalid = client.get(google_quota.CALLBACK_PATH, params=params, follow_redirects=False)
+        assert invalid.headers["location"] == "/?google-storage=expired"
+        assert not google_calls
+        client.cookies.clear()
+        client.cookies.set("pixel_relay_session", cookie)
+        completed = client.get(google_quota.CALLBACK_PATH, params=params, follow_redirects=False)
+        assert completed.headers["location"] == "/?google-storage=connected"
+        replay = client.get(google_quota.CALLBACK_PATH, params=params, follow_redirects=False)
+        assert replay.headers["location"] == "/?google-storage=expired"
+
+        quota = client.get(endpoint)
+        assert quota.headers["Cache-Control"] == "no-store"
+        assert quota.json()["quota"]["email"] == "backup@example.com"
+        assert quota.json()["quota"]["used_bytes"] == 1000
+        assert quota.json()["quota"]["limit_bytes"] == 15000
+        assert "access_token" not in quota.json()
+        assert quota_reads == 1
+        fresh = client.post(f"{endpoint}/refresh", headers=headers).json()
+        assert fresh["quota"]["used_bytes"] == 2000
+        assert fresh["quota"]["limit_bytes"] is None
+
+    settings = app.state.repository.settings
+    with TestClient(create_app(settings), base_url=origin) as client:
+        csrf = client.post("/api/v1/auth/login", json=credentials).json()["csrf_token"]
+        assert client.get(endpoint).json()["quota"]["used_bytes"] == 3000
+        assert google_calls.count("/token") == 2
+        assert client.delete(endpoint).status_code == 403
+        assert client.delete(endpoint, headers={"X-CSRF-Token": csrf}).status_code == 204
+        assert client.get(endpoint).json()["state"] == "disconnected"
+    assert google_calls[-1] == "/revoke"
+
+
 def test_source_scan_reports_eta_after_enumeration(tmp_path: Path, monkeypatch) -> None:
     app = configured_app(tmp_path)
     scan_events: list[dict] = []
@@ -70,6 +201,8 @@ def test_source_scan_reports_eta_after_enumeration(tmp_path: Path, monkeypatch) 
 
     async def publish(kind, payload):
         if kind == "scan":
+            if payload["phase"] == "saving" and not payload["complete"]:
+                await asyncio.sleep(0.01)
             scan_events.append(payload)
 
     monkeypatch.setattr(app.state.repository, "scan_root", scan_root)
@@ -1997,3 +2130,103 @@ def test_authenticated_user_can_run_audited_advanced_adb_shell(
     )
     assert audit["action"] == "device.adb_shell"
     assert json.loads(audit["detail_json"])["command"] == "getprop ro.product.model"
+
+
+def test_adb_shell_stream_preserves_utf8_and_audits_exit(tmp_path: Path, monkeypatch) -> None:
+    app = configured_app(tmp_path)
+    app.state.worker.active_batch_id = "active-transfer"
+
+    async def advanced_shell(command, *, timeout, output_callback):
+        assert command == "getprop ro.product.model"
+        assert timeout == 30
+        assert app.state.worker.maintenance_reason is None
+        assert app.state.worker.active_batch_id == "active-transfer"
+        output_callback("stdout", b"Pixel \xc3")
+        output_callback("stdout", b"\xa9\n")
+        output_callback("stderr", b"diagnostic\n")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(app.state.adb, "advanced_shell", advanced_shell)
+    with TestClient(app) as client:
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"username": "admin", "password": "a secure local password"},
+        )
+        endpoint = "/api/v1/device/adb-shell/stream"
+        payload = {"command": "getprop ro.product.model"}
+        assert client.post(endpoint, json=payload).status_code == 403
+        result = client.post(
+            endpoint,
+            json=payload,
+            headers={"X-CSRF-Token": login.json()["csrf_token"]},
+        )
+        assert result.status_code == 200
+        assert [json.loads(line) for line in result.text.splitlines()] == [
+            {"type": "output", "stream": "stdout", "text": "Pixel "},
+            {"type": "output", "stream": "stdout", "text": "é\n"},
+            {"type": "output", "stream": "stderr", "text": "diagnostic\n"},
+            {"type": "exit", "return_code": 0, "output_truncated": False},
+        ]
+    assert app.state.worker.maintenance_reason is None
+    audit = app.state.db.fetchone(
+        "SELECT detail_json FROM audit_log WHERE action='device.adb_shell'"
+    )
+    assert json.loads(audit["detail_json"])["return_code"] == 0
+
+
+def test_interactive_adb_terminal_keeps_the_queue_running(tmp_path: Path, monkeypatch) -> None:
+    app = configured_app(tmp_path)
+    endpoint = "/api/v1/device/adb-terminal"
+    worker = app.state.worker
+    worker.active_batch_id = "active-transfer"
+    events = []
+
+    @asynccontextmanager
+    async def open_terminal(adb_client, rows, columns):
+        assert adb_client is not app.state.adb.control
+        assert worker.active_batch_id == "active-transfer"
+        assert worker.maintenance_reason is None
+        events.append((rows, columns))
+        output = asyncio.Queue()
+        output.put_nowait(b"pixel:/ $ ")
+
+        async def write(data):
+            output.put_nowait(b"" if data == b"exit\r" else data)
+
+        yield SimpleNamespace(
+            read=output.get, write=write, resize=lambda *size: events.append(size)
+        )
+
+    monkeypatch.setattr(api_module, "open_adb_terminal", open_terminal)
+    with TestClient(app) as client:
+        origin = {"Origin": "http://testserver"}
+        with pytest.raises(WebSocketDisconnect), client.websocket_connect(endpoint, headers=origin):
+            pass
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"username": "admin", "password": "a secure local password"},
+        )
+        with (
+            pytest.raises(WebSocketDisconnect),
+            client.websocket_connect(endpoint, headers={"Origin": "http://other.test"}),
+        ):
+            pass
+        with client.websocket_connect(endpoint, headers=origin) as ws:
+            ws.send_json({"csrf_token": "wrong", "rows": 24, "columns": 80})
+            with pytest.raises(WebSocketDisconnect):
+                ws.receive_text()
+        with client.websocket_connect(endpoint, headers=origin) as ws:
+            ws.send_json({"csrf_token": login.json()["csrf_token"], "rows": 24, "columns": 80})
+            assert ws.receive_text() == "ready"
+            assert ws.receive_bytes() == b"pixel:/ $ "
+            ws.send_bytes(b"pwd\r")
+            assert ws.receive_bytes() == b"pwd\r"
+            ws.send_json({"rows": 30, "columns": 100})
+            ws.send_bytes(b"\x03")
+            assert ws.receive_bytes() == b"\x03"
+            ws.send_bytes(b"exit\r")
+            with pytest.raises(WebSocketDisconnect):
+                ws.receive_bytes()
+    assert events == [(24, 80), (30, 100)]
+    assert worker.active_batch_id == "active-transfer"
+    assert worker.maintenance_reason is None

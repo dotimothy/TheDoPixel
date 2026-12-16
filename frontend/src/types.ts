@@ -75,6 +75,25 @@ export interface PixelStorage {
   files: PixelStorageFile[];
 }
 
+export interface PhotosBackupStatus {
+  state: "visible" | "not_open" | "not_visible" | "unavailable";
+  label: string | null;
+  items_left: number | null;
+}
+
+export interface GoogleStorageStatus {
+  state: "not_configured" | "disconnected" | "connected" | "reconnect" | "unavailable";
+  origin: string;
+  can_connect: boolean;
+  linked: boolean;
+  quota: {
+    email: string | null;
+    used_bytes: number;
+    limit_bytes: number | null;
+    checked_at: string;
+  } | null;
+}
+
 export interface AdbSpeedTestResult {
   connection_mode: "usb" | "network";
   serial: string;
