@@ -2301,6 +2301,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         last_phase = ""
         hashing_started_at = 0.0
         hashing_started_processed = 0
+        pending_progress = None
         latest_progress = {
             "phase": "enumerating",
             "processed": 0,
@@ -2314,7 +2315,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
         def report_progress(scan_progress: dict) -> None:
-            nonlocal last_phase, last_progress_at
+            nonlocal last_phase, last_progress_at, pending_progress
             nonlocal hashing_started_at, hashing_started_processed
             latest_progress.update(scan_progress)
             now = time.monotonic()
@@ -2341,8 +2342,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "complete": False,
                 "failed": False,
             }
-            loop.call_soon_threadsafe(
-                lambda payload=event_data: asyncio.create_task(events.publish("scan", payload))
+            pending_progress = asyncio.run_coroutine_threadsafe(
+                events.publish("scan", event_data), loop
             )
 
         await events.publish(
@@ -2356,13 +2357,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             },
         )
         try:
-            result = await asyncio.to_thread(
-                repository.scan_root,
-                root_id,
-                payload.paths,
-                report_progress,
-                full_verify=payload.full_verify,
-            )
+            try:
+                result = await asyncio.to_thread(
+                    repository.scan_root,
+                    root_id,
+                    payload.paths,
+                    report_progress,
+                    full_verify=payload.full_verify,
+                )
+            finally:
+                if pending_progress is not None:
+                    await asyncio.wrap_future(pending_progress)
         except Exception as exc:
             await events.publish(
                 "scan",

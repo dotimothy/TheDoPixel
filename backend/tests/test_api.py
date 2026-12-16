@@ -201,6 +201,8 @@ def test_source_scan_reports_eta_after_enumeration(tmp_path: Path, monkeypatch) 
 
     async def publish(kind, payload):
         if kind == "scan":
+            if payload["phase"] == "saving" and not payload["complete"]:
+                await asyncio.sleep(0.01)
             scan_events.append(payload)
 
     monkeypatch.setattr(app.state.repository, "scan_root", scan_root)
