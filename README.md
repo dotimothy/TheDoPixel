@@ -1,11 +1,15 @@
-# TheDoPixel
+# TheDoPixel: Backup Relay
+
+![TheDoPixel Backup Relay banner](docs/media/thedopixel-banner.webp)
+
+[Visit the Project Website](https://dotimothy.github.io/TheDoPixel/)
 
 TheDoPixel (Pixel Relay) is a self-hosted media appliance for safely moving photos,
 RAW images, and videos from server folders to a Google Pixel. It tracks each file
 through transfer, Android MediaStore discovery, Google Photos verification, and
 optional cleanup without deleting the authoritative source originals.
 
-## Windows quick install
+## Windows Quick Install
 
 Requirements: Windows 10/11 or Windows Server 2016+, an internet connection, and
 WinGet (included with current Windows releases).
@@ -74,17 +78,17 @@ starting the service:
 After installation, start TheDoPixel with `./pixel-relay`. The first start prompts
 you to create the local administrator and opens `http://127.0.0.1:8741`.
 
-## First-time guide
+## First-Time Guide
 
 The dashboard opens this guide automatically the first time you sign in. You can
-open it again at any time with **Quick start** in the top bar.
+open it again at any time with **Quick Start** in the top bar.
 
 ### Connect the Pixel Over USB
 
 ![Animated walkthrough of enabling USB debugging, authorizing the computer, and checking the connection](docs/media/connect-pixel.gif)
 
-1. On the Pixel, open **Settings → About phone** and tap **Build number** seven
-   times. Open **Developer options** and enable **USB debugging**. The menu location
+1. On the Pixel, open **Settings → About Phone** and tap **Build Number** seven
+   times. Open **Developer Options** and enable **USB Debugging**. The menu location
    depends on the Android version. [Android developer options guide](https://developer.android.com/studio/debug/dev-options.html)
 2. Connect the unlocked Pixel to the computer running TheDoPixel with a USB data
    cable. Tap **Allow** when the phone asks to authorize USB debugging.
@@ -101,13 +105,13 @@ after startup, reconnect any adopted storage, and refresh the device.
 
 1. On the Pixel, open **Google Photos**, sign in to the account you want to use,
    and turn on **Backup**. If you stage media outside the camera folder, check that
-   its folder is enabled under **Back up device folders**. [Google Photos backup guide](https://support.google.com/photos/answer/6193313)
+   its folder is enabled under **Back Up Device Folders**. [Google Photos Backup Guide](https://support.google.com/photos/answer/6193313)
 2. In TheDoPixel, open **Sources** (**Choose Photos** in Simple Mode), add a server
    folder, and scan it. The service account needs read access. Select a few photos
    or videos and use **Create Batch** to test the workflow before a larger transfer.
 3. Keep the Pixel connected while TheDoPixel copies and checks the media. When the
    batch is **Ready to Verify**, open Google Photos on the phone and tap your profile
-   picture. Wait for **Backup complete**, then check that the batch files are visible
+   picture. Wait for **Backup Complete**, then check that the batch files are visible
    in the intended account.
 4. Open the batch and select **I Verified This Batch**. When you need to reclaim
    phone storage, purge the verified batch’s temporary copies from TheDoPixel.
@@ -186,7 +190,7 @@ The quota reports total usage across Google services. Google may report a shared
 quota for pooled Workspace accounts. The Google Photos-only usage can still be
 recorded manually.
 
-## Useful commands
+## Useful Commands
 
 ```powershell
 .\pixel-relay.cmd doctor
