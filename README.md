@@ -113,6 +113,47 @@ after startup, reconnect any adopted storage, and refresh the device.
    phone storage, purge the verified batch’s temporary copies from TheDoPixel.
    The purge leaves the original files in the source folder.
 
+## Using the Dashboard
+
+This walkthrough uses demo photos from two folders, **Coast** and **Mountains**.
+Open `http://127.0.0.1:8741` on the server and sign in with the local administrator
+account created during installation. The steps below use the Simple Mode labels.
+
+1. Open **Choose Photos**. Use **Browse Server** or enter the absolute path to a
+   folder on the server, then select **Add Root**. Repeat for the other folder.
+   Use **Upload Media** to bring in files from the computer running your browser.
+2. Click **Scan Now** for each folder. The source rows show scan progress and the
+   number of media files found. Use **Include None** to reset the source selection,
+   then choose the folders individually or click **Include All Available**.
+3. Select the files you want, or use **Select All** to select the visible results.
+   Review the preflight plan, enter a name such as **Weekend Photos**, and click
+   **Create Batch**. The demo selection plans two batch parts because the files
+   came from two source folders.
+4. Go to **Home → Up Next** to see queued batches. **Backups** shows per-batch
+   transfer progress. If the global queue is stopped, click **Start Queue** on Home.
+
+![TheDoPixel Home with two queued demo batches in the Up Next dialog](docs/media/dashboard-walkthrough.png)
+
+### Check Google Photos and Reclaim Space
+
+Open **Home → Google Photos & Storage**. To read the upload status, keep the
+Pixel awake with the Google Photos profile menu open, then click **Refresh** in
+the **Google Photos Backup Status** panel. When the Pixel shows the remaining count,
+the dashboard displays it too. For account-wide used space and quota, connect the
+backup account after completing [Google Storage Quota setup](#google-storage-quota).
+
+After checking the media in Google Photos, open **Batch Actions** on Home and
+review each batch. **Verify All Completed** and **Clean Up All Verified** appear
+when multiple batches are eligible. During cleanup, the dialog shows the files and
+space reclaimed. Cleanup removes TheDoPixel’s temporary copies on the Pixel.
+
+### Open the ADB Terminal
+
+Switch to **Advanced**, open **Settings → ADB Terminal**, and click **Connect**.
+Type `pwd` at the prompt and press Enter. The same shell stays open for follow-up
+commands while transfers continue. Use **Ctrl+C** to interrupt a foreground
+command and **Disconnect** to close the shell.
+
 ## Configuration
 
 Copy `.env.example` to `.env` to override defaults. Important settings include:
