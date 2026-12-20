@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="466" viewBox="0 0 400 466" role="img" aria-labelledby="title description">
+  <title id="title">TheDoPixel Connection Diagram</title>
+  <desc id="description">The relay host reaches the USB-C hub over the local network and Ethernet. The first-generation Pixel and 512 GB USB stick both plug into the hub. Google Photos backup travels from the Pixel through that same network connection.</desc>
+  <defs>
+    <linearGradient id="background" x2="100%" y2="100%">
+      <stop stop-color="#142238"/>
+      <stop offset="1" stop-color="#080b13"/>
+    </linearGradient>
+    <style>
+      .node { fill: #101723; stroke: #3b4e64; stroke-width: 1.5; }
+      .relay { fill: #112b37; stroke: #3f98a9; }
+      .cable { fill: none; stroke: #53bdd0; stroke-width: 2.5; }
+      .label { fill: #153541; }
+      text { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; text-anchor: middle; }
+      .name { fill: #e9f0f3; font-size: 20px; font-weight: 700; }
+      .detail { fill: #bbcbd9; font-size: 16px; }
+      .port { fill: #b3f2fa; font-size: 16px; font-weight: 700; }
+    </style>
+  </defs>
+
+  <rect width="400" height="466" fill="url(#background)"/>
+  <path class="cable" d="M103 79v48m0 68v52m0 70v54m89-210h47m-47 121h47"/>
+
+  <g>
+    <rect class="node" x="14" y="15" width="178" height="64" rx="12"/>
+    <text class="name" x="103" y="42">TheDoPixel Host</text>
+    <text class="detail" x="103" y="64">Source Originals</text>
+  </g>
+  <g>
+    <rect class="node" x="14" y="127" width="178" height="68" rx="12"/>
+    <text class="name" x="103" y="156">Router or Switch</text>
+    <text class="detail" x="103" y="179">Local Network</text>
+  </g>
+  <g>
+    <rect class="node" x="239" y="127" width="147" height="68" rx="12"/>
+    <text class="name" x="312.5" y="156">Google Photos</text>
+    <text class="detail" x="312.5" y="179">Cloud Backup</text>
+  </g>
+  <g>
+    <rect class="node relay" x="14" y="247" width="178" height="70" rx="12"/>
+    <text class="name" x="103" y="276">USB-C Hub</text>
+    <text class="detail" x="103" y="299">Ethernet and USB</text>
+  </g>
+  <g>
+    <rect class="node" x="239" y="247" width="147" height="70" rx="12"/>
+    <text class="name" x="312.5" y="276">512 GB Stick</text>
+    <text class="detail" x="312.5" y="299">Adopted Storage</text>
+  </g>
+  <g>
+    <rect class="node relay" x="14" y="371" width="178" height="77" rx="12"/>
+    <text class="name" x="103" y="405">Pixel / Pixel XL</text>
+    <text class="detail" x="103" y="428">First Generation</text>
+  </g>
+
+  <rect class="label" x="38" y="91" width="130" height="24" rx="7"/>
+  <text class="port" x="103" y="109">LAN</text>
+  <rect class="label" x="38" y="209" width="130" height="24" rx="7"/>
+  <text class="port" x="103" y="227">Ethernet</text>
+  <rect class="label" x="38" y="332" width="130" height="24" rx="7"/>
+  <text class="port" x="103" y="350">USB-C</text>
+  <text class="port" x="216" y="119">Internet</text>
+  <text class="port" x="216" y="239">USB</text>
+</svg>

@@ -77,7 +77,7 @@ h3 { font-size: 17px; line-height: 1.25; }
 }
 .dashboard-preview { padding: 0; overflow: hidden; }
 .dashboard-preview img { width: 100%; height: auto; }
-.connection-preview { width: min(100%, 760px); padding: 0; overflow: hidden; }
+.connection-preview { width: min(100%, 440px); padding: 0; overflow: hidden; }
 .connection-preview img { width: 100%; height: auto; }
 figcaption { padding: 10px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 pre { margin: 10px 0; overflow-x: auto; padding: 10px; border-radius: 7px; background: #080e18; color: #b6e9ef; }

@@ -24,7 +24,7 @@ Verify each batch before cleaning up its temporary copies on the Pixel.
 
 ## Ethernet and USB Storage Setup
 
-![TheDoPixel host connects through the local network to a router or switch. Ethernet runs to the USB-C hub, which connects to the first-generation Pixel and the 512 GB USB stick.](docs/media/pixel-connections.webp)
+![TheDoPixel host connects through the local network to a router or switch. Ethernet runs to the USB-C hub, which connects to the first-generation Pixel and the 512 GB USB stick.](docs/media/pixel-connections.svg)
 
 - Plug the **USB-C hub** into the Pixel and run **Ethernet** from the hub to the
   router or switch on the relay host's local network. TheDoPixel sends batches
