@@ -9,6 +9,31 @@ RAW images, and videos from server folders to a Google Pixel. It tracks each fil
 through transfer, Android MediaStore discovery, Google Photos verification, and
 optional cleanup without deleting the authoritative source originals.
 
+## Why Use an Original Pixel XL?
+
+Google offers unlimited Google Photos backup at **Original Quality** for the
+first-generation Pixel. That is the 2016 Pixel and Pixel XL. The trick is to copy
+your existing media to the phone so its own Google Photos app performs the upload.
+TheDoPixel handles the local transfer, checksum, media scan, and batch tracking.
+[Google Photos Backup Quality](https://support.google.com/photos/answer/6220791?co=GENIE.Platform%3DAndroid&hl=en)
+
+Sign in to Google Photos on the Pixel and turn on **Backup**. The default relay
+destination is under `DCIM/Camera/PixelRelay`. Verify a small batch in your Google
+Photos account and check an item's backup details before sending your full library.
+Verify each batch before cleaning up its temporary copies on the Pixel.
+
+## Ethernet and USB Storage Setup
+
+![TheDoPixel host connects through the local network to a router or switch. Ethernet runs to the USB-C hub, which connects to the first-generation Pixel and the 512 GB USB stick.](docs/media/pixel-connections.webp)
+
+- Plug the **USB-C hub** into the Pixel and run **Ethernet** from the hub to the
+  router or switch on the relay host's local network. TheDoPixel sends batches
+  over **Network ADB**, and the Pixel uses its Ethernet connection to reach Google Photos.
+- The **512 GB USB stick** plugs into the same hub. In this setup, Android has
+  adopted it as shared storage, where the relay stages its temporary copies.
+- The relay host keeps the source originals. The stick holds files while they wait
+  for Google Photos backup and batch verification, then gets reused for the next batch.
+
 ## Windows Quick Install
 
 Requirements: Windows 10/11 or Windows Server 2016+, an internet connection, and
