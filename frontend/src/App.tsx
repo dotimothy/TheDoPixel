@@ -256,6 +256,7 @@ function DashboardApp() {
   const readyBatches = useRef<Set<string> | null>(null);
   const promptedBatchActions = useRef(new Set<string>());
   const stalledBatches = useRef<Set<string> | null>(null);
+  const mobileUtilities = useRef<HTMLDialogElement>(null);
   const quickStartChecked = useRef(false);
   const visibleNav = uiMode === "advanced" ? nav : nav.filter(({ id }) => id !== "audit");
 
@@ -590,6 +591,74 @@ function DashboardApp() {
     }
   }
 
+  const utilityActions = <>
+    <button
+      className="top-action-button guide-button"
+      type="button"
+      aria-label="Quick Start"
+      title="Quick Start"
+      aria-haspopup="dialog"
+      onClick={() => setShowQuickStart(true)}
+    >
+      <Icons.help aria-hidden="true" />
+      <span>Quick Start</span>
+    </button>
+    <button
+      className={`top-action-button notification-button ${notificationPermission === "granted" ? "enabled" : ""}`}
+      type="button"
+      aria-label={notificationPermission === "granted" ? "Batch alerts enabled" : "Enable batch alerts"}
+      title={notificationPermission === "granted" ? "Batch alerts enabled" : "Enable batch alerts"}
+      onClick={() => void enableNotifications()}
+    >
+      <Icons.bell />
+      <span>{notificationPermission === "granted" ? "Alerts on" : "Enable alerts"}</span>
+    </button>
+    <button
+      className="top-action-button install-button"
+      type="button"
+      aria-label={installed ? "TheDoPixel shortcut is added" : "Add TheDoPixel shortcut"}
+      title={installed ? "TheDoPixel shortcut is added" : "Add TheDoPixel shortcut"}
+      disabled={installed}
+      onClick={() => void installApp()}
+    >
+      {installed ? <Icons.check /> : <Icons.install />}
+      <span>{installed ? "Added" : "Add shortcut"}</span>
+    </button>
+    <button
+      className="top-action-button fullscreen-button"
+      type="button"
+      aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+      title={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+      disabled={!document.fullscreenEnabled}
+      onClick={() => void toggleFullscreen()}
+    >
+      {fullscreen ? <Icons.fullscreenExit /> : <Icons.fullscreen />}
+      <span>{fullscreen ? "Exit" : "Fullscreen"}</span>
+    </button>
+    <button
+      className="top-action-button"
+      type="button"
+      aria-label="Restart Dashboard"
+      title="Restart Dashboard"
+      disabled={serverAction !== null}
+      onClick={() => void manageServer("restart")}
+    >
+      <Icons.refresh aria-hidden="true" className={serverAction === "restart" ? "spin" : undefined} />
+      <span>{serverAction === "restart" ? "Restarting…" : "Restart"}</span>
+    </button>
+    <button
+      className="top-action-button shutdown-button"
+      type="button"
+      aria-label="Shut down server"
+      title="Shut down server"
+      disabled={serverAction !== null}
+      onClick={() => void manageServer("shutdown")}
+    >
+      <Icons.power />
+      <span>{serverAction === "shutdown" ? "Stopping…" : "Shut down"}</span>
+    </button>
+  </>;
+
   return (
     <div className={`app-shell ${uiMode}-mode`}>
       <aside className="sidebar">
@@ -624,81 +693,34 @@ function DashboardApp() {
               <button type="button" className={uiMode === "simple" ? "active" : ""} onClick={() => setUiMode("simple")}>Simple</button>
               <button type="button" className={uiMode === "advanced" ? "active" : ""} onClick={() => setUiMode("advanced")}>Advanced</button>
             </div>
-            <button
-              className="top-action-button guide-button"
-              type="button"
-              aria-label="Quick Start"
-              title="Quick Start"
-              aria-haspopup="dialog"
-              onClick={() => setShowQuickStart(true)}
-            >
-              <Icons.help aria-hidden="true" />
-              <span>Quick Start</span>
-            </button>
-            <button
-              className={`top-action-button notification-button ${notificationPermission === "granted" ? "enabled" : ""}`}
-              type="button"
-              aria-label={notificationPermission === "granted" ? "Batch alerts enabled" : "Enable batch alerts"}
-              title={notificationPermission === "granted" ? "Batch alerts enabled" : "Enable batch alerts"}
-              onClick={() => void enableNotifications()}
-            >
-              <Icons.bell />
-              <span>{notificationPermission === "granted" ? "Alerts on" : "Enable alerts"}</span>
-            </button>
-            <button
-              className="top-action-button install-button"
-              type="button"
-              aria-label={installed ? "TheDoPixel shortcut is added" : "Add TheDoPixel shortcut"}
-              title={installed ? "TheDoPixel shortcut is added" : "Add TheDoPixel shortcut"}
-              disabled={installed}
-              onClick={() => void installApp()}
-            >
-              {installed ? <Icons.check /> : <Icons.install />}
-              <span>{installed ? "Added" : "Add shortcut"}</span>
-            </button>
-            <button
-              className="top-action-button fullscreen-button"
-              type="button"
-              aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-              title={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-              disabled={!document.fullscreenEnabled}
-              onClick={() => void toggleFullscreen()}
-            >
-              {fullscreen ? <Icons.fullscreenExit /> : <Icons.fullscreen />}
-              <span>{fullscreen ? "Exit" : "Fullscreen"}</span>
-            </button>
-            <button
-              className="top-action-button"
-              type="button"
-              aria-label="Restart Dashboard"
-              title="Restart Dashboard"
-              disabled={serverAction !== null}
-              onClick={() => void manageServer("restart")}
-            >
-              <Icons.refresh aria-hidden="true" className={serverAction === "restart" ? "spin" : undefined} />
-              <span>{serverAction === "restart" ? "Restarting…" : "Restart"}</span>
-            </button>
-            <button
-              className="top-action-button shutdown-button"
-              type="button"
-              aria-label="Shut down server"
-              title="Shut down server"
-              disabled={serverAction !== null}
-              onClick={() => void manageServer("shutdown")}
-            >
-              <Icons.power />
-              <span>{serverAction === "shutdown" ? "Stopping…" : "Shut down"}</span>
-            </button>
+            <div className="desktop-utilities">{utilityActions}</div>
+            <button type="button" className="mobile-utilities-trigger secondary small" aria-haspopup="dialog" onClick={() => mobileUtilities.current?.showModal()}>More</button>
             <span className="avatar">{user.username.slice(0, 2).toUpperCase()}</span>
           </div>
         </header>
-        <div className="mobile-nav">
+        <dialog ref={mobileUtilities} className="mobile-utilities home-fit-dialog" aria-labelledby="mobile-utilities-title">
+          <header>
+            <h2 id="mobile-utilities-title">Dashboard Actions</h2>
+            <button type="button" className="secondary small" onClick={() => mobileUtilities.current?.close()}>Close</button>
+          </header>
+          <div className="mobile-utilities-list" onClick={(event) => {
+            if (event.target instanceof Element && event.target.closest("button")) {
+              mobileUtilities.current?.close();
+            }
+          }}>
+            {utilityActions}
+            <button type="button" className="top-action-button" onClick={async () => { await api.logout(); setUser(null); }}>
+              <Icons.logout aria-hidden="true" /> <span>Log Out</span>
+            </button>
+          </div>
+        </dialog>
+        <nav className="mobile-nav" aria-label="Dashboard">
           {visibleNav.map(({ id, label: navLabel, icon: NavIcon }) => (
             <button key={id} className={tab === id ? "active" : ""} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
               <NavIcon /><span>{uiMode === "simple" ? ({ overview: "Home", batches: "Backups", sources: "Choose Photos", settings: "Setup" } as Partial<Record<Tab, string>>)[id] || navLabel : navLabel}</span>
             </button>
           ))}
-        </div>
+        </nav>
         <section key={tab} className="dashboard-scroll" aria-label="Dashboard content" tabIndex={0}>
           <div className={`content ${tab}-content`}>
             {tab === "overview" && <Overview
