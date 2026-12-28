@@ -8,6 +8,7 @@ import time
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from struct import pack
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
@@ -549,6 +550,8 @@ def test_dashboard_separates_active_batch_from_five_other_in_progress_batches(
     failed = app.state.repository.create_batch("Needs attention", [failed_record["id"]], 1)
     app.state.repository.transition(failed["items"][0]["id"], ItemState.TRANSFER_FAILED)
     app.state.worker.active_batch_id = active_batches[-1]["id"]
+    active_item = active_batches[-1]["items"][0]
+    app.state.worker.active_item_id = active_item["id"]
 
     with TestClient(app) as client:
         client.post(
@@ -560,6 +563,9 @@ def test_dashboard_separates_active_batch_from_five_other_in_progress_batches(
     assert response.status_code == 200
     payload = response.json()
     assert payload["active_batch"]["name"] == active_names[-1]
+    assert payload["active_item"] == {
+        key: active_item[key] for key in ("id", "batch_id", "path", "remote_path", "media_kind")
+    }
     names = [batch["name"] for batch in payload["batches"]]
     assert names == list(reversed(active_names[-6:-1]))
     assert payload["batch_actions"] == [
@@ -571,6 +577,57 @@ def test_dashboard_separates_active_batch_from_five_other_in_progress_batches(
             "pixel_copy_bytes": len(b"ready"),
         }
     ]
+
+
+def test_batch_media_preview_and_camera_are_private(tmp_path: Path) -> None:
+    app = configured_app(tmp_path)
+    repository = app.state.repository
+    source = tmp_path / "preview-source"
+    source.mkdir()
+    root = repository.add_root("Preview", str(source))
+    video = source / "clip.mp4"
+    video.write_bytes(b"0123456789")
+    photo = source / "photo.arw"
+    jpeg = b"\xff\xd8\xff\xe0demo\xff\xd9"
+    model = b"ILCE-7M4\0"
+    string_offset = 8 + 2 + 3 * 12 + 4
+    photo.write_bytes(
+        b"II" + pack("<HIH", 42, 8, 3)
+        + pack("<HHII", 0x0110, 2, len(model), string_offset)
+        + pack("<HHII", 0x0201, 4, 1, string_offset + len(model))
+        + pack("<HHII", 0x0202, 4, 1, len(jpeg))
+        + pack("<I", 0) + model + jpeg
+    )
+    files = [repository.register_file(path, root["id"]) for path in (video, photo)]
+    batch = repository.create_batch("Media Preview", [file["id"] for file in files], 1)
+    items = {Path(item["path"]).name: item["id"] for item in batch["items"]}
+    video_url = f"/api/v1/batches/{batch['id']}/items/{items['clip.mp4']}"
+    photo_url = f"/api/v1/batches/{batch['id']}/items/{items['photo.arw']}"
+
+    with TestClient(app) as client:
+        assert client.get(f"{video_url}/preview").status_code == 401
+        assert client.get(f"{photo_url}/camera").status_code == 401
+        client.post("/api/v1/auth/login", json={
+            "username": "admin", "password": "a secure local password",
+        })
+        other_batch = f"/api/v1/batches/other/items/{items['clip.mp4']}/preview"
+        assert client.get(other_batch).status_code == 404
+        partial = client.get(f"{video_url}/preview", headers={"Range": "bytes=2-5"})
+        assert partial.status_code == 206
+        assert partial.content == b"2345"
+        assert partial.headers["Content-Type"] == "video/mp4"
+        assert partial.headers["Cache-Control"] == "private, no-store"
+        assert partial.headers["Cross-Origin-Resource-Policy"] == "same-origin"
+        assert client.get(f"{video_url}/camera").json() == {"camera_model": None}
+
+        preview = client.get(f"{photo_url}/preview")
+        assert preview.content == jpeg
+        assert preview.headers["Content-Type"] == "image/jpeg"
+        assert client.get(f"{photo_url}/camera").json() == {"camera_model": "ILCE-7M4"}
+        photo.write_bytes(b"changed")
+        assert client.get(f"{photo_url}/preview").status_code == 409
+        video.unlink()
+        assert client.get(f"{video_url}/preview").status_code == 404
 
 
 def test_failed_items_can_be_listed_and_retried_across_batches(tmp_path: Path) -> None:

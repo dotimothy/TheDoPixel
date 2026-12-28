@@ -20,6 +20,7 @@ from datetime import UTC, datetime, timedelta
 from logging.handlers import RotatingFileHandler
 from math import ceil
 from pathlib import Path
+from stat import S_ISREG
 from typing import Annotated
 
 from fastapi import (
@@ -55,8 +56,9 @@ from .auth import (
 from .config import Settings, apply_persisted_settings, get_settings
 from .database import Database
 from .events import EventBroker
-from .files import atomic_upload, is_macos_metadata, local_path
+from .files import atomic_upload, is_macos_metadata, local_path, resolve_inside
 from .google_quota import CALLBACK_PATH, GoogleCallbackLogFilter, GoogleQuota, GoogleQuotaError
+from .media_preview import MEDIA_TYPES, camera_model, embedded_jpeg
 from .models import (
     AdbShellRequest,
     AdbTcpipRequest,
@@ -606,6 +608,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             (enrich_batch(batch) for batch in all_batches if batch["id"] == worker.active_batch_id),
             None,
         )
+        active_item = repository.get_item(worker.active_item_id) if worker.active_item_id else None
         in_progress_batches = []
         for batch in all_batches:
             if batch["id"] == worker.active_batch_id:
@@ -631,6 +634,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "device": worker.latest_device,
             "queue": queue_response(),
             "active_batch": active_batch,
+            "active_item": (
+                {key: active_item[key] for key in (
+                    "id", "batch_id", "path", "remote_path", "media_kind"
+                )}
+                if active_item else None
+            ),
             "batches": in_progress_batches,
             "batch_actions": repository.pending_batch_actions(),
             "sources": repository.list_roots(),
@@ -2548,6 +2557,73 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @router.get("/batches/{batch_id}")
     async def get_batch(batch_id: str, _user: Authenticated) -> dict:
         return enrich_batch(repository.get_batch(batch_id))
+
+    def find_batch_item(batch_id: str, item_id: str) -> dict:
+        item = repository.get_item(item_id)
+        if not item or item["batch_id"] != batch_id:
+            raise DomainError("preview_not_found", "Batch item was not found", status_code=404)
+        return item
+
+    def media_source(item: dict) -> tuple[Path, os.stat_result]:
+        source_root = db.fetchone(
+            """
+            SELECT source_roots.path
+            FROM source_files JOIN source_roots ON source_roots.id=source_files.root_id
+            WHERE source_files.id=? AND source_roots.enabled=1 AND source_files.missing_at IS NULL
+            """,
+            (item["source_file_id"],),
+        )
+        if not source_root:
+            raise DomainError("preview_unavailable", "Source file is unavailable", status_code=404)
+        try:
+            source = resolve_inside(local_path(item["path"]), local_path(source_root["path"]))
+            info = source.stat()
+            if not S_ISREG(info.st_mode) or source.suffix.lower() != item["extension"]:
+                raise ValueError("Source no longer matches the preview format")
+        except (OSError, ValueError, RuntimeError) as exc:
+            raise DomainError(
+                "preview_unavailable", "Source file is unavailable", status_code=404
+            ) from exc
+        if info.st_size != item["size"] or info.st_mtime_ns != item["mtime_ns"]:
+            raise DomainError(
+                "preview_source_changed", "Source file changed since the scan", status_code=409
+            )
+        return source, info
+
+    @router.get("/batches/{batch_id}/items/{item_id}/camera")
+    def batch_item_camera(
+        batch_id: str, item_id: str, _user: Authenticated, response: Response,
+    ) -> dict[str, str | None]:
+        item = find_batch_item(batch_id, item_id)
+        response.headers["Cache-Control"] = "private, no-store"
+        if item["media_kind"] != "photo":
+            return {"camera_model": None}
+        source, _ = media_source(item)
+        return {"camera_model": camera_model(source)}
+
+    @router.get("/batches/{batch_id}/items/{item_id}/preview")
+    def preview_batch_item(batch_id: str, item_id: str, _user: Authenticated) -> Response:
+        item = find_batch_item(batch_id, item_id)
+        extension = item["extension"]
+        media_type = MEDIA_TYPES.get(extension)
+        raw = extension in settings.raw_extensions
+        if not media_type and not raw:
+            raise DomainError(
+                "preview_unsupported", "This file format has no browser preview", status_code=415
+            )
+        source, info = media_source(item)
+        headers = {
+            "Cache-Control": "private, no-store",
+            "Cross-Origin-Resource-Policy": "same-origin",
+        }
+        if raw:
+            preview = embedded_jpeg(source, info.st_size)
+            if preview is None:
+                raise DomainError(
+                    "preview_unsupported", "This RAW file has no embedded JPEG", status_code=415
+                )
+            return Response(preview, media_type="image/jpeg", headers=headers)
+        return FileResponse(source, media_type=media_type, stat_result=info, headers=headers)
 
     @router.get("/batches/{batch_id}/manifest")
     async def batch_manifest(batch_id: str, _user: Authenticated) -> JSONResponse:

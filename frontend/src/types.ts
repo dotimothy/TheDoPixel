@@ -347,6 +347,8 @@ export interface BatchItem {
   updated_at: string;
 }
 
+export type PreviewItem = Pick<BatchItem, "id" | "batch_id" | "path" | "remote_path" | "media_kind">;
+
 export interface FailedBatchItem extends BatchItem {
   batch_name: string;
 }
@@ -461,6 +463,7 @@ export interface Dashboard {
   device: Device;
   queue: QueueSummary;
   active_batch?: Batch | null;
+  active_item?: PreviewItem | null;
   batches: Batch[];
   batch_actions?: BatchActionReminder[];
   sources: SourceRoot[];

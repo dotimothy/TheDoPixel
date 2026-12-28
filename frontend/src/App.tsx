@@ -3,6 +3,7 @@ import { api, ApiError } from "./api";
 import { batchProgress, bytes, dateTime, duration, googlePhotosBatchDateSearch, label, mediaScanProgress, parentFolderName, pathBaseName, relativeTime, shortPath, sourceRelativeFolder, storageUtilization } from "./format";
 import { Icons } from "./Icons";
 import { GoogleStorage, PixelGoogleAccounts, useGoogleStorage, usePhotosBackupStatus } from "./GoogleStorage";
+import { MediaPreview } from "./MediaPreview";
 import softwareLicense from "../../LICENSE?raw";
 import type {
   AuditEntry,
@@ -20,6 +21,7 @@ import type {
   FailedItemInventory,
   ItemState,
   PixelStorage,
+  PreviewItem,
   QueueSummary,
   RelaySettings,
   ServerDirectoryListing,
@@ -237,6 +239,7 @@ function DashboardApp() {
     query.get("batch")
   );
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [previewItem, setPreviewItem] = useState<PreviewItem | null>(null);
   const phoneName = dashboard?.device.model?.trim() || "Phone";
   const [notice, setNotice] = useState<Notice | null>(null);
   const [serverStopped, setServerStopped] = useState(false);
@@ -728,10 +731,11 @@ function DashboardApp() {
               refresh={refreshDashboard}
               report={report}
               openBatch={openBatch}
+              openPreview={setPreviewItem}
               promptedBatchActions={promptedBatchActions.current}
               allowBatchPopup={!showQuickStart && !showNotificationPrompt}
             />}
-            {tab === "batches" && <Batches queue={dashboard?.queue} refreshQueue={refreshDashboard} report={report} requestedBatchId={requestedBatchId} batchRequestHandled={() => setRequestedBatchId(null)} />}
+            {tab === "batches" && <Batches queue={dashboard?.queue} refreshQueue={refreshDashboard} report={report} requestedBatchId={requestedBatchId} batchRequestHandled={() => setRequestedBatchId(null)} openPreview={setPreviewItem} />}
             {tab === "sources" && <Sources report={report} />}
             {tab === "audit" && <Audit />}
             {tab === "settings" && <Settings phoneName={phoneName} report={report} advanced={uiMode === "advanced"} appBuild={appBuild} />}
@@ -739,6 +743,7 @@ function DashboardApp() {
           </div>
         </section>
       </main>
+      {previewItem && <MediaPreview key={previewItem.id} item={previewItem} close={() => setPreviewItem(null)} />}
       {notice && <div className={`toast ${notice.type}`} role={notice.type === "bad" ? "alert" : "status"}>
         <span>{notice.type === "good" ? "✓" : "!"}</span>
         <p>{notice.message}</p>
@@ -931,11 +936,12 @@ function QueueControl({ queue, activeBatch, refresh, report }: { queue?: QueueSu
   </section>;
 }
 
-function Overview({ dashboard, refresh, report, openBatch, promptedBatchActions, allowBatchPopup }: {
+function Overview({ dashboard, refresh, report, openBatch, openPreview, promptedBatchActions, allowBatchPopup }: {
   dashboard: Dashboard | null;
   refresh: () => Promise<void>;
   report: (message: string, type?: Notice["type"]) => void;
   openBatch: (batchId: string) => void;
+  openPreview: (item: PreviewItem) => void;
   promptedBatchActions: Set<string>;
   allowBatchPopup: boolean;
 }) {
@@ -972,6 +978,7 @@ function Overview({ dashboard, refresh, report, openBatch, promptedBatchActions,
   }, [dashboard]);
   if (!dashboard) return <SectionLoader />;
   const { device, queue } = dashboard;
+  const activeItem = dashboard.active_item;
   const phoneName = device.model?.trim() || "Phone";
   const photosBackupLabel = photosBackup?.state === "visible"
     ? [
@@ -1182,7 +1189,12 @@ function Overview({ dashboard, refresh, report, openBatch, promptedBatchActions,
       </div>
       <div className="home-fit-work">
         <section className="panel overview-active-batch">
-          <div className="panel-head"><h2>{activeBatch ? "Active Batch" : "No Active Batch"}</h2></div>
+          <div className="panel-head">
+            <h2>{activeBatch ? "Active Batch" : "No Active Batch"}</h2>
+            {activeItem && <button type="button" className="secondary small preview-current-file" aria-haspopup="dialog" onClick={() => openPreview(activeItem)}>
+              <Icons.preview aria-hidden="true" /> Preview Current File
+            </button>}
+          </div>
           {activeBatch && <div className="batch-list compact"><BatchRow batch={activeBatch} onClick={() => openBatch(activeBatch.id)} /></div>}
         </section>
         <QueueControl queue={queue} activeBatch={activeBatch} refresh={refresh} report={report} />
@@ -1826,7 +1838,7 @@ function MetricCard({ label: cardLabel, value, sub, accent, text = false }: { la
 
 const batchesPerPage = 5;
 
-function Batches({ queue, refreshQueue, report, requestedBatchId, batchRequestHandled }: { queue?: QueueSummary; refreshQueue: () => Promise<void>; report: (message: string, type?: Notice["type"]) => void; requestedBatchId: string | null; batchRequestHandled: () => void }) {
+function Batches({ queue, refreshQueue, report, requestedBatchId, batchRequestHandled, openPreview }: { queue?: QueueSummary; refreshQueue: () => Promise<void>; report: (message: string, type?: Notice["type"]) => void; requestedBatchId: string | null; batchRequestHandled: () => void; openPreview: (item: PreviewItem) => void }) {
   const [batches, setBatches] = useState<Batch[]>([]);
   const [failures, setFailures] = useState<FailedItemInventory>({ total: 0, batch_count: 0, items: [] });
   const [backupSummary, setBackupSummary] = useState<BackedUpInventory | null>(null);
@@ -2190,7 +2202,7 @@ function Batches({ queue, refreshQueue, report, requestedBatchId, batchRequestHa
         </section>
         <BackedUpMediaInventory report={report} onSummary={setBackupSummary} />
       </div>
-      {selected && <BatchDrawer batch={selected} close={() => setSelected(null)} reload={async () => { await load(); setSelected(await api.batch(selected.id)); }} removed={async () => { setSelected(null); setBatches(await api.batches()); }} retriggered={async (batch) => { await load(); setSelected(batch); }} report={report} />}
+      {selected && <BatchDrawer batch={selected} close={() => setSelected(null)} reload={async () => { await load(); setSelected(await api.batch(selected.id)); }} removed={async () => { setSelected(null); setBatches(await api.batches()); }} retriggered={async (batch) => { await load(); setSelected(batch); }} report={report} openPreview={openPreview} />}
     </>
   );
 }
@@ -2348,7 +2360,7 @@ function BatchSummaryRow({ batch, onClick }: { batch: Batch; onClick: () => void
   </button>;
 }
 
-function BatchDrawer({ batch, close, reload, removed, retriggered, report }: { batch: Batch; close: () => void; reload: () => Promise<void>; removed: () => Promise<void>; retriggered: (batch: Batch) => Promise<void>; report: (message: string, type?: Notice["type"]) => void }) {
+function BatchDrawer({ batch, close, reload, removed, retriggered, report, openPreview }: { batch: Batch; close: () => void; reload: () => Promise<void>; removed: () => Promise<void>; retriggered: (batch: Batch) => Promise<void>; report: (message: string, type?: Notice["type"]) => void; openPreview: (item: PreviewItem) => void }) {
   const [busy, setBusy] = useState(false);
   const items = batch.items || [];
   const ready = items.length > 0 && items.every((item) => item.state === "awaiting_backup_confirmation");
@@ -2437,7 +2449,7 @@ function BatchDrawer({ batch, close, reload, removed, retriggered, report }: { b
           {Object.entries(batch.states).map(([state, count]) => <span key={state} className={`state ${state}`}>{label(state)} <b>{count}</b></span>)}
         </div>
         <div className="item-list">
-          {items.map((item) => <BatchItemRow key={item.id} item={item} />)}
+          {items.map((item) => <BatchItemRow key={item.id} item={item} openPreview={openPreview} />)}
         </div>
         <div className="drawer-actions">
           <a className="secondary manifest-download" href={`/api/v1/batches/${batch.id}/manifest`} download><Icons.audit /> Download integrity manifest</a>
@@ -2459,10 +2471,23 @@ function BatchDrawer({ batch, close, reload, removed, retriggered, report }: { b
   );
 }
 
-function BatchItemRow({ item }: { item: BatchItem }) {
+function BatchItemRow({ item, openPreview }: { item: BatchItem; openPreview: (item: PreviewItem) => void }) {
   const transferred = Math.min(item.size, item.transfer_bytes || 0);
   const transferPercent = item.size ? Math.round((transferred / item.size) * 1000) / 10 : 0;
-  return <div className="item-row"><span className={`state-dot ${item.state}`} /><div><strong title={item.path}>{shortPath(item.path)}</strong><small><b className={`kind ${item.media_kind}`}>{label(item.media_kind)}</b> · {bytes(item.size)} · {item.sha256.slice(0, 12)}…</small>{item.state === "transferring" && <div className="item-transfer"><i style={{ width: `${transferPercent}%` }} /><span>{bytes(transferred)} / {bytes(item.size)} · {transferPercent.toFixed(1)}%</span></div>}{item.state === "staged_on_pixel" && <div className="item-scan"><i /><span>MediaStore scan in progress</span></div>}{item.error_detail && <span className="item-error"><em>{item.error_detail}</em><CopyButton text={item.error_detail} /></span>}</div><span className={`state ${item.state}`}>{item.state === "staged_on_pixel" ? "Scanning media" : label(item.state)}</span></div>;
+  return <div className="item-row">
+    <span className={`state-dot ${item.state}`} />
+    <div>
+      <button type="button" className="item-preview-button preserve-case" title={item.path}
+        aria-label={`Preview ${pathBaseName(item.path)}`} aria-haspopup="dialog" onClick={() => openPreview(item)}>
+        <Icons.preview aria-hidden="true" /><strong>{shortPath(item.path)}</strong>
+      </button>
+      <small><b className={`kind ${item.media_kind}`}>{label(item.media_kind)}</b> · {bytes(item.size)} · {item.sha256.slice(0, 12)}…</small>
+      {item.state === "transferring" && <div className="item-transfer"><i style={{ width: `${transferPercent}%` }} /><span>{bytes(transferred)} / {bytes(item.size)} · {transferPercent.toFixed(1)}%</span></div>}
+      {item.state === "staged_on_pixel" && <div className="item-scan"><i /><span>MediaStore scan in progress</span></div>}
+      {item.error_detail && <span className="item-error"><em>{item.error_detail}</em><CopyButton text={item.error_detail} /></span>}
+    </div>
+    <span className={`state ${item.state}`}>{item.state === "staged_on_pixel" ? "Scanning media" : label(item.state)}</span>
+  </div>;
 }
 
 function Sources({ report }: { report: (message: string, type?: Notice["type"]) => void }) {

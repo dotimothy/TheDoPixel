@@ -126,6 +126,10 @@ export function googlePhotosBatchDateSearch(
   return googlePhotosDateSearch(photos.length ? photos : subBatchItems);
 }
 
+export function googlePhotosExactSearch(value: string): string {
+  return `https://photos.google.com/search/${encodeURIComponent(`"${value.replaceAll('"', "")}"`)}`;
+}
+
 export interface ProgressSegment {
   kind: "queued" | "transferring" | "staged" | "verification" | "complete" | "attention" | "cancelled";
   count: number;
