@@ -363,6 +363,12 @@ export const api = {
   backedUpItems: (limit = 250, offset = 0) =>
     request<BackedUpInventory>(`/backups/items?limit=${limit}&offset=${offset}`),
   batch: (id: string) => request<Batch>(`/batches/${id}`),
+  batchItemPreviewUrl: (batchId: string, itemId: string) =>
+    `/api/v1/batches/${encodeURIComponent(batchId)}/items/${encodeURIComponent(itemId)}/preview`,
+  batchItemCamera: (batchId: string, itemId: string, signal: AbortSignal) =>
+    request<{ camera_model: string | null }>(
+      `/batches/${encodeURIComponent(batchId)}/items/${encodeURIComponent(itemId)}/camera`, { signal }
+    ),
   deleteBatch: (id: string) =>
     request<{ id: string; name: string; file_count: number }>(`/batches/${id}`, {
       method: "DELETE"

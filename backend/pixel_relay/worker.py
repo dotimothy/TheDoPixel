@@ -47,6 +47,7 @@ class RelayWorker:
         self._wake = asyncio.Event()
         self._tasks: list[asyncio.Task] = []
         self.active_batch_id: str | None = None
+        self.active_item_id: str | None = None
         queue_mode = repository.setting("queue_mode", "running")
         self.queue_mode = (
             queue_mode if queue_mode in {"running", "draining", "stopped"} else "running"
@@ -221,6 +222,7 @@ class RelayWorker:
                     await asyncio.wait_for(self._wake.wait(), timeout=10)
                 continue
             self.active_batch_id = item["batch_id"]
+            self.active_item_id = item["id"]
             await self.events.publish(
                 "batch",
                 {
@@ -232,6 +234,7 @@ class RelayWorker:
             try:
                 await self._process(item)
             finally:
+                self.active_item_id = None
                 self.active_batch_id = None
                 await self.events.publish(
                     "batch",

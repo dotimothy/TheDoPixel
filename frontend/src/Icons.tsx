@@ -20,6 +20,9 @@ export const Icons = {
   source: (props: IconProps) => (
     <Icon {...props}><path d="M3.5 7.5h6l2-2h9v13h-17z" /><path d="M3.5 10h17" /></Icon>
   ),
+  preview: (props: IconProps) => (
+    <Icon {...props}><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" /><circle cx="12" cy="12" r="2.5" /></Icon>
+  ),
   audit: (props: IconProps) => (
     <Icon {...props}><path d="M7 3h10v4H7zM5 5H3v16h18V5h-2M7 12h10M7 16h7" /></Icon>
   ),

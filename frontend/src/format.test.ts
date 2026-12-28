@@ -5,6 +5,7 @@ import {
   duration,
   googlePhotosDateSearch,
   googlePhotosBatchDateSearch,
+  googlePhotosExactSearch,
   label,
   mediaScanProgress,
   parentFolderName,
@@ -75,6 +76,13 @@ describe("dashboard formatting", () => {
       href: "https://photos.google.com/search/July%2025%2C%202024",
       dateLabel: "July 25, 2024"
     });
+  });
+
+  it("quotes camera models and URL-encodes filenames in Google Photos searches", () => {
+    expect(googlePhotosExactSearch("ILCE-7M4")).toBe("https://photos.google.com/search/%22ILCE-7M4%22");
+    expect(googlePhotosExactSearch("DSC 05 & 06.ARW")).toBe(
+      "https://photos.google.com/search/%22DSC%2005%20%26%2006.ARW%22"
+    );
   });
 
   it("builds a Google Photos search for a completed batch date range", () => {
