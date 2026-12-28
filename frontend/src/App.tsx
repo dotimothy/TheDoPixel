@@ -2528,7 +2528,7 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
         .catch((error) => {
           if (!stopped) {
             setBatchPlan(null);
-            setPlanError(error instanceof Error ? error.message : "Unable to plan batch");
+            setPlanError(error instanceof Error ? error.message : "Unable to Plan Batch");
           }
         })
         .finally(() => {
@@ -2543,7 +2543,7 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
   async function act<T>(run: () => Promise<T>, success: string | ((result: T) => string)) {
     setBusy(true);
     try { const result = await run(); await load(); report(typeof success === "function" ? success(result) : success); }
-    catch (error) { report(error instanceof Error ? error.message : "Action failed", "bad"); }
+    catch (error) { report(error instanceof Error ? error.message : "Action Failed", "bad"); }
     finally { setBusy(false); }
   }
   const availableRootIds = new Set(roots.filter((root) => root.available).map((root) => root.id));
@@ -2592,6 +2592,7 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
   );
   const selectedBytes = eligibleFiles.filter((file) => selected.has(file.id)).reduce((sum, file) => sum + file.size, 0);
   const visibleFiles = historyEligibleFiles.filter(matchesMediaFilter);
+  const mediaNames = { all: "Media", photo: "Photos", raw: "RAW", video: "Videos" };
   const renderedFiles = visibleFiles.slice(0, visibleFileLimit);
   const remainingVisibleFiles = visibleFiles.length - renderedFiles.length;
   const allVisibleSelected = visibleFiles.length > 0
@@ -2604,8 +2605,8 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
   const defaultArchiveName = selectedFolderNames.length === 1
     ? selectedFolderNames[0]
     : selectedFolderNames.length > 1
-      ? `${selectedFolderNames.length} folder names`
-      : "Select media to choose folder names";
+      ? `${selectedFolderNames.length} Folder Names`
+      : "Select Media to Choose Folder Names";
   const photoCount = historyEligibleFiles.filter((file) => file.media_kind === "photo" && !isRaw(file)).length;
   const rawCount = historyEligibleFiles.filter(isRaw).length;
   const videoCount = historyEligibleFiles.filter((file) => file.media_kind === "video").length;
@@ -2647,7 +2648,7 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
         await api.removeSource(root.id);
         setSelected(new Set());
       },
-      `Source removed from TheDoPixel; originals were not deleted`
+      "Source Removed from TheDoPixel. Originals Preserved."
     );
   }
   function startScan(root: SourceRoot, fullVerify: boolean) {
@@ -2680,15 +2681,15 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
         return result;
       },
       (result) => result.skipped.length
-        ? `Scan complete with ${result.skipped.length} issue${result.skipped.length === 1 ? "" : "s"}: ${root.name}`
-        : `Scan complete: ${root.name} · ${result.stats.cached} cached · ${result.stats.hashed} hashed`
+        ? `Scan Complete with ${result.skipped.length} Issue${result.skipped.length === 1 ? "" : "s"} · ${root.name}`
+        : `Scan Complete · ${root.name} · ${result.stats.cached} Cached · ${result.stats.hashed} Hashed`
     );
   }
   return (
     <>
       <div className="page-heading">
         <h1>Sources <span>& Imports</span></h1>
-        <button type="button" className="primary small" onClick={() => fileInput.current?.click()}><Icons.upload /> Upload media</button>
+        <button type="button" className="primary small" onClick={() => fileInput.current?.click()}><Icons.upload /> Upload Media</button>
         <input
           ref={fileInput}
           hidden
@@ -2699,15 +2700,15 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
             const uploads = [...(event.target.files || [])];
             void act(async () => {
               for (const file of uploads) await api.upload(file);
-            }, `${uploads.length} original${uploads.length === 1 ? "" : "s"} imported`);
+            }, `${uploads.length} Original${uploads.length === 1 ? "" : "s"} Imported`);
             event.target.value = "";
           }}
         />
       </div>
       <div className="source-grid">
         <section className="panel source-roots-panel">
-          <div className="panel-head"><h2>Host & network folders</h2></div>
-          <div className="root-list" role="region" aria-label="Source folders" tabIndex={0}>
+          <div className="panel-head"><h2>Host & Network Folders</h2></div>
+          <div className="root-list" role="region" aria-label="Source Folders" tabIndex={0}>
             {roots.map((root) => {
               const progress = scanProgress[root.id];
               const percent = progress?.total
@@ -2737,15 +2738,15 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
                           : progress.total
                             ? `${progress.full_verify ? "Verifying" : "Scanning"} ${percent.toFixed(1)}%`
                             : "Enumerating…"
-                        : "Scan now"}
+                        : "Scan Now"}
                     </button>
                     <button
                       className="secondary small scan-full advanced-only"
                       disabled={!root.available || busy}
-                      title="Recalculate SHA-256 for every media file"
+                      title="Recalculate SHA-256 for Every Media File"
                       onClick={() => startScan(root, true)}
                     >
-                      Full verify
+                      Full Verify
                     </button>
                   </div>
                   {progress && <div className={`scan-progress ${progress.complete ? "complete" : ""} ${progress.failed ? "failed" : ""}`}>
@@ -2754,40 +2755,40 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
                     </div>
                     <small>
                       {progress.failed
-                        ? progress.message || "Scan failed"
+                        ? progress.message || "Scan Failed"
                         : progress.complete
-                          ? `${progress.discovered.toLocaleString()} media found · ${(progress.cached ?? 0).toLocaleString()} cached · ${(progress.hashed ?? 0).toLocaleString()} hashed · ${progress.skipped.toLocaleString()} issues`
+                          ? `${progress.discovered.toLocaleString()} Media Found · ${(progress.cached ?? 0).toLocaleString()} Cached · ${(progress.hashed ?? 0).toLocaleString()} Hashed · ${progress.skipped.toLocaleString()} Issues`
                           : progress.total
-                            ? `${progress.processed.toLocaleString()} / ${progress.total.toLocaleString()} · ${(progress.cached ?? 0).toLocaleString()} cached · ${(progress.hashed ?? 0).toLocaleString()} hashed`
-                            : `${(progress.examined ?? 0).toLocaleString()} files examined · reading folder tree…`}
+                            ? `${progress.processed.toLocaleString()} / ${progress.total.toLocaleString()} · ${(progress.cached ?? 0).toLocaleString()} Cached · ${(progress.hashed ?? 0).toLocaleString()} Hashed`
+                            : `${(progress.examined ?? 0).toLocaleString()} Files Examined · Reading Folder Tree…`}
                     </small>
                     {!progress.complete && !progress.failed && progress.phase === "hashing" && progress.processed < progress.total && (
-                      <small>{progress.eta_seconds == null ? "Estimating scan time…" : `Scan ETA ~${duration(progress.eta_seconds)}`}</small>
+                      <small>{progress.eta_seconds == null ? "Estimating Scan Time…" : `Scan ETA ~${duration(progress.eta_seconds)}`}</small>
                     )}
                     {!progress.complete && progress.current_name && <em title={progress.current_name}>{progress.current_name}</em>}
                     {progress.issues?.slice(0, 3).map((issue) => <em className="scan-issue" title={issue.path} key={`${issue.path}:${issue.reason}`}>{issue.reason} · {issue.path}</em>)}
-                    {progress.skipped > (progress.issues?.length ?? 0) && <em className="scan-issue">+{progress.skipped - (progress.issues?.length ?? 0)} more issues</em>}
+                    {progress.skipped > (progress.issues?.length ?? 0) && <em className="scan-issue">+{progress.skipped - (progress.issues?.length ?? 0)} More Issues</em>}
                   </div>}
                 </div>
                 <button className="danger small" disabled={busy} onClick={() => void removeRoot(root)}>Remove</button>
               </div>;
             })}
-            {!roots.length && <Empty icon="＋" title="No source roots" text="Add a local drive or mounted network folder below." />}
+            {!roots.length && <Empty icon="＋" title="No Source Roots" text="Add a local drive or mounted network folder below." />}
           </div>
-          <form className="inline-form" onSubmit={(event) => { event.preventDefault(); void act(async () => { await api.createSource(name.trim() || pathBaseName(path), path); setName(""); setPath(""); }, "Source root added"); }}>
-            <label>Name<input value={name} onChange={(e) => setName(e.target.value)} placeholder={pathBaseName(path) || "Family archive"} /></label>
-            <label className="grow">Absolute path<div className="path-picker"><input value={path} onChange={(e) => setPath(e.target.value)} placeholder={"E:\\Photos or /Volumes/NAS/Photos"} required /><button type="button" className="secondary small" onClick={() => setServerBrowserOpen(true)}>Browse server…</button></div></label>
-            <button className="secondary" disabled={busy}>Add root</button>
+          <form className="inline-form" onSubmit={(event) => { event.preventDefault(); void act(async () => { await api.createSource(name.trim() || pathBaseName(path), path); setName(""); setPath(""); }, "Source Root Added"); }}>
+            <label>Name<input value={name} onChange={(e) => setName(e.target.value)} placeholder={pathBaseName(path) || "Family Archive"} /></label>
+            <label className="grow">Absolute Path<div className="path-picker"><input value={path} onChange={(e) => setPath(e.target.value)} placeholder={"E:\\Photos or /Volumes/NAS/Photos"} required /><button type="button" className="secondary small" onClick={() => setServerBrowserOpen(true)}>Browse Server…</button></div></label>
+            <button className="secondary" disabled={busy}>Add Root</button>
           </form>
         </section>
         <section className="panel files-panel">
-          <div className="panel-head file-panel-head"><h2>Ready for a batch</h2><span className="selection-count">{selected.size.toLocaleString()} selected · {bytes(selectedBytes)}</span></div>
+          <div className="panel-head file-panel-head"><h2>Ready for a Batch</h2><span className="selection-count">{selected.size.toLocaleString()} Selected · {bytes(selectedBytes)}</span></div>
           <div className="batch-source-picker">
             <div className="batch-source-heading">
-              <strong>Batch sources</strong>
-              <span>{eligibleFiles.length.toLocaleString()} ready · {activeFileCount.toLocaleString()} in active batches</span>
+              <strong>Batch Sources</strong>
+              <span>{eligibleFiles.length.toLocaleString()} Ready · {activeFileCount.toLocaleString()} in Active Batches</span>
             </div>
-            <div className="batch-source-actions" role="group" aria-label="Batch source selection">
+            <div className="batch-source-actions" role="group" aria-label="Batch Source Selection">
               <button className="secondary small" type="button" disabled={includedSourceCount === availableSourceCount} onClick={() => { setExcludedBatchSources(new Set()); setVisibleFileLimit(sourceFileRenderChunk); }}>Include All Available</button>
               <button className="secondary small" type="button" disabled={includedSourceCount === 0} onClick={() => { setExcludedBatchSources(new Set(roots.map((root) => root.id))); setSelected(new Set()); setVisibleFileLimit(sourceFileRenderChunk); }}>Include None</button>
             </div>
@@ -2799,79 +2800,79 @@ function Sources({ report }: { report: (message: string, type?: Notice["type"]) 
                 const activeCount = rootFiles.length - readyCount;
                 return <label className={`${included ? "included" : ""} ${root.available ? "" : "unavailable"}`} key={root.id} title={root.issue || undefined}>
                   <input type="checkbox" checked={included} disabled={!root.available} onChange={() => toggleBatchSource(root.id)} />
-                  <span><strong>{root.name}</strong><small>{root.issue || `${readyCount.toLocaleString()} ready · ${activeCount.toLocaleString()} active`}</small></span>
+                  <span><strong>{root.name}</strong><small>{root.issue || `${readyCount.toLocaleString()} Ready · ${activeCount.toLocaleString()} Active`}</small></span>
                 </label>;
               })}
               {!roots.length && <small className="batch-source-empty">Add or upload to a source before creating a batch.</small>}
             </div>
           </div>
           {folderGroups.length > 0 && <details className="subfolder-picker">
-            <summary>Choose subfolders <small>{folderGroups.length.toLocaleString()}</small></summary>
+            <summary>Choose Subfolders <small>{folderGroups.length.toLocaleString()}</small></summary>
             <div className="subfolder-options">
               {folderGroups.map((group) => {
                 const selectedCount = group.files.filter((file) => selected.has(file.id)).length;
                 const allSelected = selectedCount === group.files.length;
                 return <button type="button" className={`${allSelected ? "selected" : ""} ${selectedCount && !allSelected ? "partial" : ""}`} key={group.key} onClick={() => toggleFolder(group.files)}>
                   <span className="folder-check">{allSelected ? "✓" : selectedCount ? "−" : ""}</span>
-                  <span><strong>{group.folder === "." ? "Top level" : group.folder}</strong><small>{group.root.name} · {selectedCount.toLocaleString()} of {group.files.length.toLocaleString()} selected</small></span>
+                  <span><strong>{group.folder === "." ? "Top Level" : group.folder}</strong><small>{group.root.name} · {selectedCount.toLocaleString()} of {group.files.length.toLocaleString()} Selected</small></span>
                 </button>;
               })}
             </div>
           </details>}
           <div className="source-file-filters">
-            <div className="history-filter" role="group" aria-label="Transfer history">
+            <div className="history-filter" role="group" aria-label="Transfer History">
               <span>History</span>
               <button type="button" className={historyFilter === "all" ? "active" : ""} onClick={() => { setHistoryFilter("all"); setVisibleFileLimit(sourceFileRenderChunk); }}>All <b>{mediaEligibleFiles.length.toLocaleString()}</b></button>
-              <button type="button" className={historyFilter === "new" ? "active" : ""} onClick={() => { setHistoryFilter("new"); setVisibleFileLimit(sourceFileRenderChunk); }}>Never batched <b>{newCount.toLocaleString()}</b></button>
-              <button type="button" className={historyFilter === "processed" ? "active" : ""} onClick={() => { setHistoryFilter("processed"); setVisibleFileLimit(sourceFileRenderChunk); }}>Previously processed <b>{processedCount.toLocaleString()}</b></button>
+              <button type="button" className={historyFilter === "new" ? "active" : ""} onClick={() => { setHistoryFilter("new"); setVisibleFileLimit(sourceFileRenderChunk); }}>Never Batched <b>{newCount.toLocaleString()}</b></button>
+              <button type="button" className={historyFilter === "processed" ? "active" : ""} onClick={() => { setHistoryFilter("processed"); setVisibleFileLimit(sourceFileRenderChunk); }}>Previously Processed <b>{processedCount.toLocaleString()}</b></button>
             </div>
-            <div className="media-tabs" role="group" aria-label="Media type">
+            <div className="media-tabs" role="group" aria-label="Media Type">
               <button className={mediaFilter === "all" ? "active" : ""} onClick={() => { setMediaFilter("all"); setVisibleFileLimit(sourceFileRenderChunk); }}>All <b>{historyEligibleFiles.length.toLocaleString()}</b></button>
               <button className={mediaFilter === "photo" ? "active" : ""} onClick={() => { setMediaFilter("photo"); setVisibleFileLimit(sourceFileRenderChunk); }}>Photos <b>{photoCount.toLocaleString()}</b></button>
               <button className={mediaFilter === "raw" ? "active" : ""} onClick={() => { setMediaFilter("raw"); setVisibleFileLimit(sourceFileRenderChunk); }}>RAW <b>{rawCount.toLocaleString()}</b></button>
               <button className={mediaFilter === "video" ? "active" : ""} onClick={() => { setMediaFilter("video"); setVisibleFileLimit(sourceFileRenderChunk); }}>Videos <b>{videoCount.toLocaleString()}</b></button>
               <span className="selection-actions">
-                <button type="button" disabled={!visibleFiles.length || allVisibleSelected} onClick={() => setSelected((previous) => new Set([...previous, ...visibleFiles.map((file) => file.id)]))}>{mediaFilter === "all" ? "Select all" : mediaFilter === "raw" ? "Select all RAW" : `Select all ${mediaFilter}s`}</button>
+                <button type="button" disabled={!visibleFiles.length || allVisibleSelected} onClick={() => setSelected((previous) => new Set([...previous, ...visibleFiles.map((file) => file.id)]))}>{mediaFilter === "all" ? "Select All" : `Select All ${mediaNames[mediaFilter]}`}</button>
                 <button type="button" disabled={!selected.size} onClick={() => setSelected(new Set())}>Clear</button>
               </span>
             </div>
           </div>
-          <div className="file-list" role="region" aria-label="Available media" tabIndex={0}>
-            {renderedFiles.map((file) => <label className="file-row" key={file.id}><input type="checkbox" checked={selected.has(file.id)} onChange={() => setSelected((previous) => { const next = new Set(previous); next.has(file.id) ? next.delete(file.id) : next.add(file.id); return next; })} /><span className={`file-type ${isRaw(file) ? "raw" : file.media_kind}`}>{isRaw(file) ? "RAW" : file.media_kind === "photo" ? "Photo" : "Video"}</span><div><strong title={file.path}>{shortPath(file.path)}</strong><small>{file.root_name} · {file.extension.slice(1).toUpperCase()} · {bytes(file.size)}{file.duplicate_content ? " · Duplicate content" : ""}{file.previously_purged ? " · Previously purged" : file.previously_confirmed ? " · Previously confirmed" : file.previous_batch_count ? ` · In ${file.previous_batch_count} prior batch${file.previous_batch_count === 1 ? "" : "es"}` : ""}</small></div></label>)}
-            {remainingVisibleFiles > 0 && <div className="file-list-more"><span>Showing {renderedFiles.length.toLocaleString()} of {visibleFiles.length.toLocaleString()}</span><button type="button" className="secondary small" onClick={() => setVisibleFileLimit((current) => current + sourceFileRenderChunk)}>Show next {Math.min(sourceFileRenderChunk, remainingVisibleFiles).toLocaleString()}</button></div>}
-            {!visibleFiles.length && <Empty icon="○" title={`No ${mediaFilter === "all" ? "media" : `${mediaFilter}s`} available`} text={includedSourceCount ? "Scan an included source or upload media to begin." : "Choose at least one batch source above."} />}
+          <div className="file-list" role="region" aria-label="Available Media" tabIndex={0}>
+            {renderedFiles.map((file) => <label className="file-row" key={file.id}><input type="checkbox" checked={selected.has(file.id)} onChange={() => setSelected((previous) => { const next = new Set(previous); next.has(file.id) ? next.delete(file.id) : next.add(file.id); return next; })} /><span className={`file-type ${isRaw(file) ? "raw" : file.media_kind}`}>{isRaw(file) ? "RAW" : file.media_kind === "photo" ? "Photo" : "Video"}</span><div><strong title={file.path}>{shortPath(file.path)}</strong><small>{file.root_name} · {file.extension.slice(1).toUpperCase()} · {bytes(file.size)}{file.duplicate_content ? " · Duplicate Content" : ""}{file.previously_purged ? " · Previously Purged" : file.previously_confirmed ? " · Previously Confirmed" : file.previous_batch_count ? ` · In ${file.previous_batch_count} Prior Batch${file.previous_batch_count === 1 ? "" : "es"}` : ""}</small></div></label>)}
+            {remainingVisibleFiles > 0 && <div className="file-list-more"><span>Showing {renderedFiles.length.toLocaleString()} of {visibleFiles.length.toLocaleString()}</span><button type="button" className="secondary small" onClick={() => setVisibleFileLimit((current) => current + sourceFileRenderChunk)}>Show Next {Math.min(sourceFileRenderChunk, remainingVisibleFiles).toLocaleString()}</button></div>}
+            {!visibleFiles.length && <Empty icon="○" title={`No ${mediaNames[mediaFilter]} Available`} text={includedSourceCount ? "Scan an included source or upload media to begin." : "Choose at least one batch source above."} />}
           </div>
           {(planning || batchPlan || planError) && <section className={`batch-plan ${planError ? "error" : ""}`}>
             <div className="batch-plan-head">
-              <div><span className="panel-kicker">Preflight</span><strong>{planning ? "Calculating batch plan…" : planError ? "Plan needs attention" : `${batchPlan?.batch_count} batch part${batchPlan?.batch_count === 1 ? "" : "s"} planned`}</strong></div>
+              <div><span className="panel-kicker">Preflight</span><strong>{planning ? "Calculating Batch Plan…" : planError ? "Plan Needs Attention" : `${batchPlan?.batch_count} Batch Part${batchPlan?.batch_count === 1 ? "" : "s"} Planned`}</strong></div>
               {batchPlan?.estimated_seconds != null && <span>Estimated {duration(batchPlan.estimated_seconds)}</span>}
             </div>
             {planError && <p>{planError}</p>}
             {batchPlan && !planning && <>
               <div className="batch-plan-stats advanced-only">
-                <span>Unique media<b>{batchPlan.unique_content_count.toLocaleString()}</b></span>
-                <span>Total size<b>{bytes(batchPlan.total_bytes)}</b></span>
-                <span>Per-part limit<b>{bytes(batchPlan.batch_byte_limit)}</b></span>
-                <span>Pixel reserve<b>{bytes(batchPlan.storage_reserve_bytes)}</b></span>
+                <span>Unique Media<b>{batchPlan.unique_content_count.toLocaleString()}</b></span>
+                <span>Total Size<b>{bytes(batchPlan.total_bytes)}</b></span>
+                <span>Per-Part Limit<b>{bytes(batchPlan.batch_byte_limit)}</b></span>
+                <span>Pixel Reserve<b>{bytes(batchPlan.storage_reserve_bytes)}</b></span>
               </div>
               {(batchPlan.duplicate_selection_count > 0 || batchPlan.previously_processed_count > 0) && <div className="batch-plan-warning advanced-only">
                 {batchPlan.duplicate_selection_count > 0 && <span>{batchPlan.duplicate_selection_count} duplicate selection{batchPlan.duplicate_selection_count === 1 ? "" : "s"} will be collapsed by content hash.</span>}
                 {batchPlan.previously_processed_count > 0 && <span>{batchPlan.previously_processed_count} file{batchPlan.previously_processed_count === 1 ? "" : "s"} appeared in an earlier batch; {batchPlan.previously_purged_count} were previously purged.</span>}
               </div>}
               <div className="batch-plan-parts advanced-only">
-                {batchPlan.parts.map((part, index) => <span key={`${part.folder}-${index}`}><b>{index + 1}</b><span><strong>{part.name}</strong><small>{part.file_count.toLocaleString()} files · {bytes(part.total_bytes)} · {part.photo_count} photos · {part.raw_count} RAW · {part.video_count} videos</small></span></span>)}
+                {batchPlan.parts.map((part, index) => <span key={`${part.folder}-${index}`}><b>{index + 1}</b><span><strong>{part.name}</strong><small>{part.file_count.toLocaleString()} Files · {bytes(part.total_bytes)} · {part.photo_count} Photos · {part.raw_count} RAW · {part.video_count} Videos</small></span></span>)}
               </div>
             </>}
           </section>}
-          <form className="batch-builder" onSubmit={(event) => { event.preventDefault(); void act(async () => { const batches = await api.createBatch(batchName.trim() || undefined, [...selected]); setBatchName(""); setSelected(new Set()); return batches; }, (batches) => batches.length > 1 ? `Selection split into ${batches.length} balanced batches` : "Batch created and queued"); }}>
-            <input value={batchName} onChange={(e) => setBatchName(e.target.value)} placeholder={`Archive name · ${defaultArchiveName}`} />
-            <button type="button" className="secondary" disabled={!batchName} onClick={() => setBatchName("")}>Use folder {selectedFolderNames.length === 1 ? "name" : "names"}</button>
-            <button className="primary" disabled={!selected.size || busy || planning || Boolean(planError)}>Create batch <span>→</span></button>
+          <form className="batch-builder" onSubmit={(event) => { event.preventDefault(); void act(async () => { const batches = await api.createBatch(batchName.trim() || undefined, [...selected]); setBatchName(""); setSelected(new Set()); return batches; }, (batches) => batches.length > 1 ? `Selection Split into ${batches.length} Balanced Batches` : "Batch Created and Queued"); }}>
+            <input value={batchName} onChange={(e) => setBatchName(e.target.value)} placeholder={`Archive Name · ${defaultArchiveName}`} />
+            <button type="button" className="secondary" disabled={!batchName} onClick={() => setBatchName("")}>Use Folder {selectedFolderNames.length === 1 ? "Name" : "Names"}</button>
+            <button className="primary" disabled={!selected.size || busy || planning || Boolean(planError)}>Create Batch <span>→</span></button>
           </form>
         </section>
       </div>
       {serverBrowserOpen && <ServerDirectoryBrowser
-        title="Choose a source folder"
+        title="Choose a Source Folder"
         initialPath={path}
         close={() => setServerBrowserOpen(false)}
         select={(selectedPath) => {
@@ -3800,7 +3801,7 @@ function ServerDirectoryBrowser({
       setListing(next);
       setPathInput(next.path);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Server folder could not be read");
+      setError(loadError instanceof Error ? loadError.message : "Server Folder Could Not Be Read");
     } finally {
       setLoading(false);
     }
@@ -3813,26 +3814,26 @@ function ServerDirectoryBrowser({
       <section className="directory-browser" role="dialog" aria-modal="true" aria-label={title}>
         <div className="directory-browser-head">
           <div><span className="page-kicker">Server Filesystem</span><h2>{title}</h2></div>
-          <button type="button" className="drawer-close" aria-label="Close server browser" onClick={close}><Icons.close /></button>
+          <button type="button" className="drawer-close" aria-label="Close Server Browser" onClick={close}><Icons.close /></button>
         </div>
         <p>Browse folders and drives visible to the Pixel Relay service on this host.</p>
         <form className="directory-path" onSubmit={(event) => { event.preventDefault(); void load(pathInput); }}>
-          <input value={pathInput} onChange={(event) => setPathInput(event.target.value)} aria-label="Server directory path" />
+          <input value={pathInput} onChange={(event) => setPathInput(event.target.value)} aria-label="Server Directory Path" />
           <button className="secondary" disabled={loading}>Go</button>
         </form>
         {listing && <div className="directory-shortcuts">
           {listing.shortcuts.map((shortcut) => <button type="button" key={shortcut.path} onClick={() => void load(shortcut.path)}>{shortcut.name}</button>)}
         </div>}
-        {error && <div className="alert-strip"><Icons.warning /><div><strong>Folder unavailable</strong><span>{error}</span></div></div>}
+        {error && <div className="alert-strip"><Icons.warning /><div><strong>Folder Unavailable</strong><span>{error}</span></div></div>}
         <div className="directory-list">
           {listing?.parent && <button type="button" onClick={() => void load(listing.parent!)}><span>↰</span><div><strong>Parent Folder</strong><small>{listing.parent}</small></div></button>}
           {listing?.entries.map((entry) => <button type="button" key={entry.path} onClick={() => void load(entry.path)}><span><Icons.source /></span><div><strong>{entry.name}</strong><small>{entry.path}</small></div></button>)}
-          {!loading && listing && !listing.entries.length && !listing.parent && <Empty icon="□" title="No subfolders" text="Select this folder or enter another server path." />}
+          {!loading && listing && !listing.entries.length && !listing.parent && <Empty icon="□" title="No Subfolders" text="Select this folder or enter another server path." />}
           {loading && <SectionLoader />}
         </div>
         <div className="directory-browser-actions">
-          <small>{listing ? `Current folder: ${listing.path}` : "Choose a readable server folder"}</small>
-          <button type="button" className="primary" disabled={!listing || loading} onClick={() => listing && select(listing.path)}>Use this folder <span>→</span></button>
+          <small>{listing ? `Current Folder · ${listing.path}` : "Choose a Readable Server Folder"}</small>
+          <button type="button" className="primary" disabled={!listing || loading} onClick={() => listing && select(listing.path)}>Use This Folder <span>→</span></button>
         </div>
       </section>
     </div>
